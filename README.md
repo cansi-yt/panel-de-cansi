@@ -1,93 +1,117 @@
 # Panel de Cansi
 
-Tu estratega de YouTube en una página web. El panel:
+Herramienta gratuita de análisis de YouTube que corre en el navegador. Con ella podés:
 
-- **Mide** los datos de tu canal en vivo, video por video.
-- **Analiza** cada video contra el promedio de tu canal y te dice qué tocar primero.
-- **Recomienda** con IA títulos, miniatura, gancho, acciones y el próximo video a hacer.
-- **Te ayuda a planificar** con un banco de ideas por etapas y una ficha de tu canal.
+- **Buscar temas**: ver qué videos funcionan, el puntaje de oportunidad del tema (0 a 100), los outliers (videos con más vistas que suscriptores tiene su canal) y las palabras relacionadas.
+- **Analizar cualquier video**: estadísticas, comparación contra su canal, tags copiables y puntaje SEO con checklist.
+- **Analizar cualquier canal**: ritmo de subida, outliers, mejores videos, y qué días, horarios y duraciones le rinden.
+- **Seguir a tu competencia**: hasta 10 canales, con tabla comparativa, feed de sus últimos videos y sus outliers.
+- **Ver tendencias**: lo más popular por país y categoría, y lo más visto de la semana en tu nicho.
+- **Guardar** videos, canales, temas e ideas con notas.
+- **Pedirle ideas a la IA** (Gemini) en cada sección.
 
-Es gratis y no tiene servidor: todo corre en tu navegador. Tus claves y tus datos quedan guardados solo en ese navegador (en `localStorage`) y nunca se suben al repositorio.
+No tiene servidor: es una página estática en GitHub Pages. **Tus claves y tus datos quedan solo en tu navegador** (`localStorage`) y nunca se suben al repositorio. Sin claves, el panel muestra datos de ejemplo.
+
+Página publicada: <https://cansi-yt.github.io/panel-de-cansi/>
 
 ---
 
-## 1. Google Cloud: acceso a YouTube (gratis, sin tarjeta)
+## 1. Clave de API de YouTube (gratis)
 
-1. Entrá a <https://console.cloud.google.com/> con la cuenta de Google de tu canal.
-2. Arriba, en el selector de proyectos, tocá **Proyecto nuevo**. Ponele un nombre (por ejemplo, `panel-de-cansi`) y crealo.
-3. Andá a **APIs y servicios → Biblioteca** y activá estas dos APIs:
-   - **YouTube Data API v3**
-   - **YouTube Analytics API**
-4. Andá a **APIs y servicios → Pantalla de consentimiento de OAuth** (en algunas cuentas figura como **Google Auth Platform**):
-   - Tipo de usuario: **Externo**.
-   - Completá el nombre de la app y tu email de contacto.
-   - En **Usuarios de prueba** (o **Público → Usuarios de prueba**), agregá **tu propio email**, el de la cuenta del canal.
-5. Andá a **APIs y servicios → Credenciales → Crear credenciales → ID de cliente de OAuth**:
-   - Tipo de aplicación: **Aplicación web**.
-   - En **Orígenes autorizados de JavaScript**, agregá estos dos:
-     - `https://<tu-usuario>.github.io` (sin la carpeta del repo al final)
-     - `http://localhost:8000`
-   - No hace falta completar los URI de redireccionamiento.
-6. Copiá el **ID de cliente**. Termina en `.apps.googleusercontent.com`.
+1. Entrá a <https://console.cloud.google.com/> y creá un proyecto, o usá el que ya tenés.
+2. Andá a **APIs y servicios → Biblioteca**, buscá **YouTube Data API v3** y tocá **Habilitar**.
+3. Andá a **APIs y servicios → Credenciales → Crear credenciales → Clave de API**. Copiala: empieza con `AIza…`.
+4. Tocá **Editar clave de API** y restringila. Con eso, aunque alguien la vea, no la puede usar en otro lado:
+   - **Restricciones de la aplicación → Sitios web (referencias HTTP)**. Agregá estas dos:
+     - `https://cansi-yt.github.io/*`
+     - `http://localhost:8000/*`
+   - **Restricciones de API → Restringir clave** y elegí solo **YouTube Data API v3**.
+   - Guardá. Los cambios pueden tardar unos minutos en aplicarse.
 
-> La primera vez que conectes, Google te va a mostrar el aviso **"Google no verificó esta app"**. Es normal: la app es tuya y está en modo de prueba. Tocá **Continuar** y aceptá los permisos de lectura.
+Esta clave solo lee datos **públicos**: vistas, likes, comentarios, duración, fechas, tags, categoría y suscriptores. No da acceso a tu cuenta, así que no muestra CTR, retención ni impresiones.
 
-## 2. Gemini: la IA (gratis)
+## 2. Clave de Gemini (gratis, opcional)
 
 1. Entrá a <https://aistudio.google.com/apikey> y tocá **Crear clave de API**.
-2. Copiá la clave (empieza con `AIza…`).
-
-> En el plan gratis, Google puede usar lo que le mandás (los datos de tus videos, tu ficha y tus ideas) para mejorar sus productos. Si no querés eso, activá la facturación en AI Studio y pasás al plan pago, que no lo hace.
+2. Copiala.
 
 El modelo por defecto es `gemini-flash-latest`, que siempre apunta al modelo Flash más nuevo con plan gratis. Lo podés cambiar en Ajustes.
 
-## 3. Conectar
+> En el plan gratis, Google puede usar lo que le mandás para mejorar sus productos. Si no querés eso, activá la facturación en AI Studio.
 
-1. Abrí el panel y tocá el botón de **Ajustes** (el engranaje).
-2. Pegá el **ID de cliente OAuth** y la **clave de Gemini**. Tocá **Guardar ajustes**.
-3. Tocá **Conectar YouTube**, elegí la cuenta de tu canal y aceptá los permisos.
+## 3. Cargarlas en el panel
 
-Listo: el panel trae tus últimos 50 videos. Mientras la sesión siga activa y la pestaña esté abierta, los datos se actualizan solos cada 15 minutos. La sesión de Google dura alrededor de una hora; cuando vence, tocá **Actualizar** y volvé a entrar.
+1. Abrí el panel y tocá el engranaje (**Ajustes**).
+2. Pegá la clave de YouTube y tocá **Probar** (gasta 1 unidad). Hacé lo mismo con la de Gemini.
+3. Tocá **Guardar claves**.
+4. Opcional: completá la **Ficha de tu canal** (nicho, audiencia, pilares). La IA la usa para adaptar las recomendaciones a vos.
 
 ## 4. Usarlo en tu compu
 
-Abrí una terminal en la carpeta del proyecto y corré:
+Necesitás un servidor local, porque abrir el `index.html` con doble clic no funciona. Elegí una opción:
 
-```bash
-python -m http.server 8000
-```
+- **Sin instalar nada (Windows):** en la carpeta del proyecto, click derecho en `servir.ps1` → **Ejecutar con PowerShell**. También podés correr en una terminal:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\servir.ps1
+  ```
+- **Con Python:** `python -m http.server 8000`
+- **Con VS Code:** la extensión **Live Server**. Usa otro puerto, normalmente `http://127.0.0.1:5500`, así que agregá `http://127.0.0.1:5500/*` a las referencias HTTP de tu clave.
 
 Después entrá a <http://localhost:8000>.
 
-Si no tenés Python, usá la extensión **Live Server** de VS Code: click derecho sobre `index.html` → **Open with Live Server**. Live Server usa otro puerto (normalmente `http://127.0.0.1:5500`), así que agregá ese origen exacto a los **orígenes autorizados de JavaScript** del paso 1.
+## 5. Cupo gratis: cuánto gasta cada cosa
 
-> Abrir `index.html` con doble clic (`file://`) no sirve: Google no permite iniciar sesión desde un archivo local.
+YouTube da **10.000 unidades por día** por proyecto. El cupo se renueva a la medianoche, hora del Pacífico (04:00 o 05:00 en Argentina). En **Ajustes** ves cuánto usaste hoy.
 
-## 5. Qué mide y cómo cuidar tus datos
+| Función | Unidades | Detalle |
+| --- | --- | --- |
+| Buscar un tema | ≈ 102 | `search.list` (100) + `videos.list` (1) + `channels.list` (1) |
+| Tendencias de tu nicho | ≈ 102 | Es una búsqueda de los últimos 7 días |
+| Análisis de video | ≈ 4 | Video, su canal y sus últimos 50 videos (para la mediana) |
+| Canal | ≈ 3 | `channels.list` + `playlistItems.list` + `videos.list` |
+| Competencia | ≈ 1 + 2 por canal | Con 10 competidores, unas 21 |
+| Tendencias del país | 1 | `videos.list` con `chart=mostPopular` |
+| Agregar un competidor | 1 | Si es un link `/c/…` viejo, 100 (necesita una búsqueda) |
+| Probar la clave | 1 | |
 
-**Métricas por video**, para el período que elijas (28, 90 o 365 días):
+Unas **90 búsquedas de tema por día** y todo lo demás casi sin límite.
 
-| Métrica | De dónde sale |
-| --- | --- |
-| Vistas, horas vistas, duración media vista, retención (% visto) | YouTube Analytics |
-| Suscriptores ganados, likes, comentarios | YouTube Analytics |
-| Impresiones y CTR de la miniatura | YouTube Analytics (si está disponible para tu cuenta; si no, el panel muestra "—" y sigue) |
-| Título, fecha de publicación, vistas totales y suscriptores del canal | YouTube Data API |
+**Caché:** las búsquedas y los canales se guardan 6 horas y las tendencias 1 hora, así que repetir una consulta no gasta cupo. Cada sección tiene la opción **Actualizar** en el menú `···` para forzar datos nuevos.
 
-**Cupo gratis.** La YouTube Data API da 10.000 unidades por día, y cada actualización del panel usa unas 3. Si alguna vez se agota, se renueva a la medianoche, hora del Pacífico. Gemini, en el plan gratis, tiene un límite de pedidos por minuto y por día: si lo pasás, esperá un minuto y probá de nuevo.
+## 6. Copias de seguridad
 
-**Copias de seguridad.** En **Ajustes → Copia de seguridad**:
+En **Ajustes** (o en **Guardados**):
 
-- **Descargar copia** baja un archivo `.json` con tu ficha, tus ideas, las recomendaciones y la estrategia. No incluye tus claves.
-- **Restaurar copia** carga ese archivo, en este navegador o en otro.
+- **Descargar copia** baja un `.json` con tus guardados, competidores, búsquedas recientes, ficha y respuestas de la IA. **No incluye tus claves.**
+- **Restaurar copia** lo vuelve a cargar, en este navegador o en otro. También acepta copias de la primera versión del panel.
 
-Hacé una copia cada tanto: si borrás los datos del navegador, se pierde lo que no tenga copia.
+Si borrás los datos del navegador, se pierde todo lo que no tenga copia.
+
+## 7. Cómo se calculan los puntajes
+
+- **Outlier** = vistas del video ÷ suscriptores del canal. Verde fuerte desde 3×, verde desde 1×.
+- **Puntaje del tema** (0–100): combina la demanda (vistas medianas de los resultados), la competencia (suscriptores medianos de los canales que aparecen), cuántos canales grandes (+1 M) hay y cuántos videos superan los suscriptores de su canal. Desde 65 es **Alta oportunidad**, desde 40 **Media**, y abajo de 40 **Saturado**.
+- **Puntaje SEO** (0–100): largo del título, palabra clave en título, descripción y tags, cantidad de tags, largo de la descripción, capítulos, hashtags y links.
+- **Outlier de canal**: un video que supera 2× la mediana de vistas de los últimos 50 videos de su canal.
+- **Shorts**: videos de hasta 3 minutos, que es el límite actual de YouTube.
 
 ---
 
-### Estructura del proyecto
+### Estructura
 
-- `index.html`: estructura de la página.
-- `styles.css`: diseño, con modo claro y oscuro automáticos.
-- `app.js`: toda la lógica (YouTube, análisis, IA, ideas, guardado).
-- `.nojekyll`: para que GitHub Pages sirva los archivos tal cual.
+```
+index.html          Estructura de la página
+styles.css          Diseño (tema oscuro)
+js/app.js           Arranque y navegación
+js/store.js         Guardado, caché, cupo y copias
+js/yt.js            YouTube Data API v3
+js/gemini.js        IA (Gemini)
+js/data.js          Arma los datos de cada sección (o los de ejemplo)
+js/analisis.js      Puntajes, outliers, SEO y patrones
+js/ui.js            Componentes y gráficos
+js/demo.js          Datos de ejemplo
+js/vistas/*.js      Una sección por archivo
+servir.ps1          Servidor local para Windows
+```
+
+Sin frameworks ni dependencias: HTML, CSS y JavaScript. Solo se cargan de afuera la fuente Inter (Google Fonts), las miniaturas de YouTube y el reproductor de `youtube-nocookie.com`.
