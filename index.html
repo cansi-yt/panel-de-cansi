@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Panel de Cansi</title>
+  <meta name="description" content="Panel de estrategia para tu canal de YouTube: métricas en vivo, diagnóstico por video y recomendaciones con IA.">
+  <meta name="theme-color" content="#ff3d2e">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff3d2e'/%3E%3Cpath d='M12 9.5v13l11-6.5z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido</a>
+
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+          <rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="none" stroke="currentColor" stroke-width="3"/>
+          <path d="M15.5 11.5v17l13.5-8.5z" fill="currentColor"/>
+        </svg>
+        <div class="brand-text">
+          <h1>Panel de Cansi</h1>
+          <p id="status" class="status" aria-live="polite">Cargando…</p>
+        </div>
+      </div>
+      <div class="actions">
+        <label class="period">
+          <span class="sr-only">Período</span>
+          <select id="period">
+            <option value="28">Últimos 28 días</option>
+            <option value="90">Últimos 90 días</option>
+            <option value="365">Últimos 365 días</option>
+          </select>
+        </label>
+        <button id="syncBtn" class="btn btn-light" type="button">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="btn-label">Conectar YouTube</span>
+        </button>
+        <button id="settingsBtn" class="btn btn-ghost-light btn-icon" type="button" aria-label="Ajustes">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <nav class="wrap tabs" aria-label="Secciones">
+      <a href="#panel" data-view="panel">Panel</a>
+      <a href="#videos" data-view="videos">Videos</a>
+      <a href="#ideas" data-view="ideas">Ideas</a>
+      <a href="#canal" data-view="canal">Mi canal</a>
+    </nav>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <div id="notice" class="notice" hidden></div>
+
+    <!-- PANEL -->
+    <section id="view-panel" class="view" data-view="panel" aria-labelledby="h-panel">
+      <h2 id="h-panel" class="sr-only">Panel</h2>
+      <div id="headline" class="card headline"></div>
+      <div id="kpis" class="kpis"></div>
+      <div class="grid-2">
+        <article class="card">
+          <div class="card-head">
+            <h3>Rendimiento por video</h3>
+            <p class="hint" id="barsHint">Últimos 15 videos · vistas en el período</p>
+          </div>
+          <div id="bars" class="bars"></div>
+        </article>
+        <article class="card">
+          <div class="card-head">
+            <h3>Qué hacer ahora</h3>
+            <p class="hint">Lo más importante primero</p>
+          </div>
+          <ol id="todo" class="todo"></ol>
+        </article>
+      </div>
+      <article class="card">
+        <div class="card-head card-head-row">
+          <div>
+            <h3>Estrategia del canal <span class="tag-ai">IA</span></h3>
+            <p class="hint" id="strategyMeta">Un plan de 4 semanas a partir de tus datos, tu ficha y tus ideas.</p>
+          </div>
+          <button id="strategyBtn" class="btn btn-primary" type="button">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="btn-label">Generar estrategia</span>
+          </button>
+        </div>
+        <div id="strategy" class="ai-out"></div>
+      </article>
+    </section>
+
+    <!-- VIDEOS -->
+    <section id="view-videos" class="view" data-view="videos" aria-labelledby="h-videos" hidden>
+      <div class="section-head">
+        <h2 id="h-videos">Videos</h2>
+        <p class="hint">Tocá un video para ver el detalle y pedir recomendaciones.</p>
+      </div>
+      <div class="card card-flush">
+        <table class="vtable">
+          <thead>
+            <tr>
+              <th scope="col">Video</th>
+              <th scope="col">Publicado</th>
+              <th scope="col" class="num">Vistas</th>
+              <th scope="col" class="num">CTR</th>
+              <th scope="col" class="num">Retención</th>
+              <th scope="col" class="num">Suscriptores</th>
+              <th scope="col" class="num">Rinde</th>
+            </tr>
+          </thead>
+          <tbody id="vtbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- IDEAS -->
+    <section id="view-ideas" class="view" data-view="ideas" aria-labelledby="h-ideas" hidden>
+      <div class="section-head">
+        <h2 id="h-ideas">Ideas</h2>
+        <p class="hint">De la idea al video publicado. Movelas con las flechas.</p>
+      </div>
+      <form id="ideaForm" class="card idea-form" autocomplete="off">
+        <label class="field field-grow">
+          <span>Idea</span>
+          <input id="ideaText" name="text" type="text" required maxlength="200" placeholder="Ej.: Probé 7 días seguidos de…">
+        </label>
+        <label class="field">
+          <span>Pilar</span>
+          <select id="ideaPilar" name="pilar"></select>
+        </label>
+        <label class="field">
+          <span>Prioridad</span>
+          <select id="ideaPrio" name="prio">
+            <option value="alta">Alta</option>
+            <option value="media" selected>Media</option>
+            <option value="baja">Baja</option>
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit">Agregar idea</button>
+      </form>
+      <div id="board" class="board"></div>
+    </section>
+
+    <!-- CANAL -->
+    <section id="view-canal" class="view" data-view="canal" aria-labelledby="h-canal" hidden>
+      <div class="section-head">
+        <h2 id="h-canal">Mi canal</h2>
+        <p class="hint">La IA usa esta ficha en cada pedido. Cuanto más concreta, mejores respuestas.</p>
+      </div>
+      <form id="fichaForm" class="card ficha" autocomplete="off">
+        <div class="ficha-grid">
+          <label class="field">
+            <span>Nombre del canal</span>
+            <input name="nombre" type="text" maxlength="100">
+          </label>
+          <label class="field">
+            <span>Frecuencia de publicación</span>
+            <input name="frecuencia" type="text" maxlength="100" placeholder="Ej.: 1 video largo por semana + 3 shorts">
+          </label>
+          <label class="field field-wide">
+            <span>Nicho en una frase</span>
+            <input name="nicho" type="text" maxlength="200" placeholder="Ej.: Tecnología útil explicada sin vueltas">
+          </label>
+          <label class="field field-wide">
+            <span>Audiencia ideal</span>
+            <textarea name="audiencia" rows="2" maxlength="600" placeholder="¿Quién te mira? Edad, intereses, qué problema tiene."></textarea>
+          </label>
+          <label class="field field-wide">
+            <span>Propuesta de valor</span>
+            <textarea name="propuesta" rows="2" maxlength="600" placeholder="¿Por qué te eligen a vos y no a otro canal?"></textarea>
+          </label>
+          <label class="field field-wide">
+            <span>Pilares de contenido <small>(separados por coma)</small></span>
+            <input name="pilares" type="text" maxlength="300" placeholder="Ej.: Tutoriales, Reviews, Desafíos">
+          </label>
+          <label class="field field-wide">
+            <span>Objetivos del trimestre</span>
+            <textarea name="objetivos" rows="3" maxlength="800" placeholder="Ej.: Llegar a 10.000 suscriptores, subir la retención al 45%"></textarea>
+          </label>
+        </div>
+        <div class="form-foot">
+          <p class="hint" id="fichaMeta"></p>
+          <button class="btn btn-primary" type="submit">Guardar ficha</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Tus claves y datos quedan solo en este navegador. Nada pasa por otro servidor.</p>
+  </footer>
+
+  <!-- DETALLE DE VIDEO -->
+  <dialog id="detail" class="sheet" aria-labelledby="detailTitle">
+    <div class="sheet-head">
+      <h2 id="detailTitle">Video</h2>
+      <button class="btn btn-ghost btn-icon" type="button" data-close aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div id="detailBody" class="sheet-body"></div>
+  </dialog>
+
+  <!-- AJUSTES -->
+  <dialog id="settings" class="sheet" aria-labelledby="settingsTitle">
+    <div class="sheet-head">
+      <h2 id="settingsTitle">Ajustes</h2>
+      <button class="btn btn-ghost btn-icon" type="button" data-close aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <form id="settingsForm" class="sheet-body" autocomplete="off">
+      <p id="settingsMsg" class="notice" hidden></p>
+      <fieldset>
+        <legend>YouTube</legend>
+        <label class="field">
+          <span>ID de cliente OAuth de Google</span>
+          <input id="cfgClientId" name="clientId" type="text" spellcheck="false" placeholder="123456789-abc.apps.googleusercontent.com">
+        </label>
+        <p class="hint">Origen que tenés que autorizar en Google Cloud: <code id="originHint"></code></p>
+      </fieldset>
+      <fieldset>
+        <legend>IA (Gemini)</legend>
+        <label class="field">
+          <span>Clave de la API de Gemini</span>
+          <input id="cfgGeminiKey" name="geminiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…">
+        </label>
+        <label class="field">
+          <span>Modelo</span>
+          <input id="cfgModel" name="model" type="text" spellcheck="false" placeholder="gemini-flash-latest">
+        </label>
+        <p class="hint"><code>gemini-flash-latest</code> siempre apunta al Flash más nuevo. Si preferís uno fijo, probá <code>gemini-3.8-flash</code>.</p>
+      </fieldset>
+      <div class="form-foot">
+        <button class="btn btn-primary" type="submit">Guardar ajustes</button>
+      </div>
+      <fieldset>
+        <legend>Copia de seguridad</legend>
+        <p class="hint">Incluye la ficha, las ideas, las recomendaciones y la estrategia. No incluye tus claves.</p>
+        <div class="btn-row">
+          <button id="backupBtn" class="btn btn-secondary" type="button">Descargar copia</button>
+          <label class="btn btn-secondary file-btn">
+            Restaurar copia
+            <input id="restoreInput" type="file" accept="application/json,.json">
+          </label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Sesión</legend>
+        <div class="btn-row">
+          <button id="logoutBtn" class="btn btn-secondary" type="button">Desconectar YouTube</button>
+        </div>
+        <p class="hint">Borra el acceso y los videos traídos de este navegador. Tus ideas y tu ficha quedan.</p>
+      </fieldset>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
