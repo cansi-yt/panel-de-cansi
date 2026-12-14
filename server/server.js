@@ -1,4 +1,4 @@
-// Servidor local del Panel de Cansi.
+// Servidor local de YouTube Strategy Hub.
 // Sirve la página y hace de puente con el servidor MCP de vidIQ, guardando tu clave en .env
 // (nunca llega al navegador). Sin dependencias: solo Node 18 o más nuevo.
 //
@@ -125,6 +125,10 @@ async function post(body, { expectReply = true } = {}) {
   const sid = res.headers.get("mcp-session-id");
   if (sid) sessionId = sid;
   if (res.status === 401 || res.status === 403) {
+    const detail = ((await res.text().catch(() => "")) || "").replace(/\s+/g, " ").slice(0, 200);
+    const www = res.headers.get("www-authenticate") || "";
+    console.error(`[vidIQ] respuesta ${res.status}${www ? " · WWW-Authenticate: " + www.slice(0, 200) : ""}${detail ? " · " + detail : ""}`);
+    console.error(`[vidIQ] clave leída de .env: ${API_KEY.length} caracteres, empieza con "${API_KEY.slice(0, 4)}…"${/\s|["']/.test(API_KEY) ? " · ¡tiene espacios o comillas!" : ""}`);
     throw new McpError("vidIQ rechazó la clave. Revisá VIDIQ_API_KEY en el archivo .env (se genera en app.vidiq.com → Account Settings → MCP).", "key", res.status);
   }
   if (res.status === 404 && sessionId && body.method !== "initialize") {
@@ -271,7 +275,9 @@ const server = http.createServer(async (req, res) => {
     try {
       if (p === "/api/status" && req.method === "GET") {
         if (!API_KEY) return send(res, 200, { ok: false, kind: "nokey", error: "Falta tu clave de vidIQ en el archivo .env." });
-        const tools = await listTools();
+        let tools;
+        try { tools = await listTools(); }
+        catch (e) { return send(res, 200, { ok: false, kind: e.kind || "other", error: e.message }); }
         let balance = null;
         try { balance = (await callTool("vidiq_balance", {}, true)).data; } catch (e) { /* sin balance */ }
         return send(res, 200, { ok: true, tools: tools.map((t) => t.name).filter((n) => n in ALLOWED), balance });
@@ -347,7 +353,7 @@ async function testConnection() {
 if (process.argv.includes("--test")) {
   testConnection().then((code) => process.exit(code));
 } else server.listen(PORT, "127.0.0.1", () => {
-  console.log(`\n  Panel de Cansi en http://localhost:${PORT}`);
+  console.log(`\n  YouTube Strategy Hub en http://localhost:${PORT}`);
   console.log(API_KEY ? "  Clave de vidIQ cargada desde .env ✓" : "  ⚠ Falta VIDIQ_API_KEY en .env: el panel va a mostrar datos de ejemplo.");
   console.log("  Para cortar: Ctrl+C\n");
 });

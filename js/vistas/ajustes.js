@@ -28,7 +28,7 @@ export function restoreFromFile(file, after) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
-    try { restoreData(JSON.parse(String(reader.result))); toast("Copia restaurada."); if (after) after(); } catch (e) { toast("Ese archivo no es una copia válida del Panel de Cansi."); }
+    try { restoreData(JSON.parse(String(reader.result))); toast("Copia restaurada."); if (after) after(); } catch (e) { toast("Ese archivo no es una copia válida de YouTube Strategy Hub."); }
   };
   reader.onerror = () => toast("No se pudo leer el archivo.");
   reader.readAsText(file);

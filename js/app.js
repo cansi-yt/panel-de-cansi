@@ -43,7 +43,7 @@ async function route() {
   });
   $("#demoBar").hidden = !isDemo() || r.name === "ajustes";
   if (r.name !== "buscar") $("#gq").value = "";
-  document.title = TITLES[r.name] + " · Panel de Cansi";
+  document.title = TITLES[r.name] + " · YouTube Strategy Hub";
   if (lastView !== r.name) { window.scrollTo(0, 0); lastView = r.name; }
   const root = $("#view");
   root.innerHTML = "";

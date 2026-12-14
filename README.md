@@ -1,4 +1,4 @@
-# Panel de Cansi
+# YouTube Strategy Hub
 
 Tu panel de análisis de YouTube con **datos de vidIQ**: buscá cualquier tema, analizá videos y canales, seguí a tu competencia, mirá las tendencias y armá miniaturas con más chances de clic.
 

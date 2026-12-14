@@ -12,8 +12,9 @@ export const COST = 5; // créditos por llamada (la mayoría de las herramientas
 export async function status() {
   try {
     const r = await fetch("/api/status", { cache: "no-store" });
-    if (!r.ok) return { ok: false, kind: "noserver" };
-    return await r.json();
+    const j = await r.json().catch(() => null);
+    if (j && typeof j === "object" && ("ok" in j || j.kind)) return { ok: !!j.ok && r.ok, ...j };
+    return { ok: false, kind: "noserver" };
   } catch (e) {
     return { ok: false, kind: "noserver" };
   }
