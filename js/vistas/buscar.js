@@ -1,9 +1,10 @@
 // Buscar tema: resultados, puntaje del tema, palabras relacionadas e IA.
 import { esc, fmtCompact, fmtInt, fmtDur, fmtDate, fmtPct, fmtRatio, median, isNum, normalize, copyText, toast } from "../util.js";
 import { state, save, addRecent, isSaved, toggleSaved } from "../store.js";
-import { searchTopic } from "../data.js";
+import { searchTopic, keywordData } from "../data.js";
+import { isDemo } from "../store.js";
 import { topicScore, relatedKeywords, vpd, outlierScore } from "../analisis.js";
-import { sectionHead, card, act, fchip, seg, skeletonGrid, errorBox, gauge, videoCard, outlierBadge, thumb, chLink, kpi, aiCard, demoBadge, go, empty, saveVideoButton } from "../ui.js";
+import { sectionHead, card, act, fchip, seg, skeleton, skeletonGrid, errorBox, gauge, videoCard, outlierBadge, thumb, chLink, kpi, aiCard, demoBadge, go, empty, saveVideoButton } from "../ui.js";
 import { buildPrompt } from "../gemini.js";
 import { REGIONS, LANGS } from "./ajustes.js";
 
@@ -53,7 +54,7 @@ function intro(root) {
         <form class="ai-bar" data-act-submit="${go2}" role="search" style="background:rgba(0,0,0,.35);border-color:rgba(255,255,255,.3)">
           <span aria-hidden="true">🔎</span><input type="search" placeholder="Un tema o palabra clave, por ejemplo: armar una pc gamer" aria-label="Tema a buscar" maxlength="120">
           <button type="submit" class="btn btn-light btn-sm">Buscar</button></form>
-        <p class="muted">Cada búsqueda nueva usa 100 unidades del cupo. Si la repetís dentro de las 6 h siguientes, sale de la caché y no gasta.</p>`
+        <p class="muted">Cada búsqueda nueva usa unos 10 créditos de vidIQ (videos + palabras clave). Si la repetís dentro de las 12 h siguientes, sale de la caché y no gasta.</p>`
     })}
     ${card({ span: 6, title: "Búsquedas recientes", body: recent.length ? chipList(recent) : '<p class="muted">Todavía no buscaste nada.</p>' })}
     ${card({ span: 6, title: "Temas guardados", body: topics.length ? chipList(topics) : '<p class="muted">Guardá un tema con la estrella para tenerlo a mano.</p>' })}
@@ -146,9 +147,9 @@ export async function render(root, r, ctx) {
     menu: [
       { label: "Copiar títulos", fn: () => copyText(videos.map((v) => v.title).join("\n")) },
       { label: "Copiar como CSV", fn: () => copyText(toCSV(rows)) },
-      { label: "Actualizar (gasta cupo)", fn: async () => { try { await searchTopic(p, { fresh: true }); ctx.rerender(); } catch (e) { toast(e.message); } } }
+      { label: "Actualizar (5–10 créditos de vidIQ)", fn: async () => { try { await searchTopic(p, { fresh: true }); ctx.rerender(); } catch (e) { toast(e.message); } } }
     ],
-    body: `<div id="${resultsId}"></div><div class="legend"><span><span class="badge badge-hot">≥3×</span> Outlier fuerte</span><span><span class="badge badge-good">≥1×</span> Supera sus subs</span><span><span class="badge badge-low">&lt;1×</span> Por debajo</span><span>Outlier = vistas del video ÷ suscriptores del canal</span></div>`
+    body: `<div id="${resultsId}"></div><div class="legend"><span><span class="badge badge-hot">≥3×</span> Outlier fuerte</span><span><span class="badge badge-good">≥1×</span> Supera sus subs</span><span><span class="badge badge-low">&lt;1×</span> Por debajo</span><span>Outlier = vistas del video contra el promedio de su canal (vidIQ)</span></div>`
   });
 
   const aiCtx = () => ({
@@ -164,7 +165,14 @@ export async function render(root, r, ctx) {
     suggestions: ["¿Me conviene un Short o un video largo?", "¿Qué canal chico está ganando y por qué?", "Escribime el gancho de los primeros 15 segundos"]
   });
 
-  root.innerHTML = head + `<div class="grid">${scoreCard}${relatedCard}${resCard}${ai}</div>`;
+  const kwId = "kw-" + Date.now();
+  const kwCard = isDemo() ? "" : card({
+    title: "Palabras clave en vidIQ", span: 12, id: kwId,
+    sub: "Volumen de búsqueda, competencia y puntaje general de vidIQ (0–100). Más volumen y menos competencia = mejor.",
+    body: `<div class="kw-body">${skeleton("card")}</div>`
+  });
+  root.innerHTML = head + `<div class="grid">${kwCard}${scoreCard}${relatedCard}${resCard}${ai}</div>`;
+  if (kwCard) loadKeywords(kwId, p);
 
   function paint() {
     const el = document.getElementById(resultsId);
@@ -186,6 +194,48 @@ export async function render(root, r, ctx) {
     }
   }
   paint();
+}
+
+function kwVal(row, ...keys) {
+  for (const k of keys) {
+    const v = row[k];
+    if (v != null && v !== "" && v !== "null") return v;
+  }
+  return null;
+}
+const kwNum = (v) => (v == null || v === "null" || isNaN(Number(String(v).replace(/,/g, ""))) ? null : Number(String(v).replace(/,/g, "")));
+function kwTone(x, inverse) {
+  if (!isNum(x)) return "";
+  const good = inverse ? x <= 40 : x >= 60, bad = inverse ? x >= 70 : x <= 30;
+  return good ? "kw-good" : bad ? "kw-bad" : "kw-mid";
+}
+
+async function loadKeywords(cardId, p) {
+  const box = document.querySelector("#" + cardId + " .kw-body");
+  if (!box) return;
+  try {
+    const d = await keywordData(p.q, p.r);
+    if (!document.getElementById(cardId)) return;
+    const t = (d && d.tables) || {};
+    const findSec = (re) => Object.keys(t).find((k) => re.test(k));
+    const seed = (t[findSec(/seed/i)] || [])[0];
+    const rel = t[findSec(/related/i)] || [];
+    const rows = Array.isArray(t.keywords) ? t.keywords : rel;
+    if (!seed && !rows.length) { box.innerHTML = `<pre class="raw">${esc((d && d.raw) || "Sin datos de palabras clave para este tema.")}</pre>`; return; }
+    const kpis = seed ? `<div class="kpi-row">
+      ${kpi("Puntaje vidIQ", esc(kwVal(seed, "overall") || "—"), { sub: "de 100" })}
+      ${kpi("Volumen", esc(kwVal(seed, "volume") || "—"), { sub: "puntaje de búsqueda" })}
+      ${kpi("Competencia", esc(kwVal(seed, "competition") || "—"), { sub: "más bajo = más fácil" })}
+      ${kpi("Búsquedas/mes", fmtCompact(kwNum(kwVal(seed, "estimatedMonthlySearch"))), { sub: "estimadas" })}
+    </div>` : "";
+    const table = rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th scope="col">Palabra clave</th><th class="n" scope="col">Puntaje</th><th class="n" scope="col">Volumen</th><th class="n" scope="col">Competencia</th><th class="n" scope="col">Búsquedas/mes</th><th scope="col">Mercados</th></tr></thead><tbody>
+      ${rows.map((r) => { const k = kwVal(r, "keyword"); const ov = kwNum(kwVal(r, "overall")), vo = kwNum(kwVal(r, "volume")), co = kwNum(kwVal(r, "competition"));
+        return `<tr><td><a href="${esc(searchHash(k, p))}">${esc(k)}</a></td><td class="n"><span class="kw ${kwTone(ov)}">${esc(ov == null ? "—" : ov)}</span></td><td class="n"><span class="kw ${kwTone(vo)}">${esc(vo == null ? "—" : vo)}</span></td><td class="n"><span class="kw ${kwTone(co, true)}">${esc(co == null ? "—" : co)}</span></td><td class="n">${esc(fmtCompact(kwNum(kwVal(r, "estimatedMonthlySearch"))))}</td><td><small class="muted">${esc(kwVal(r, "topMarkets (top 3)", "topMarkets") || "—")}</small></td></tr>`; }).join("")}
+    </tbody></table></div>` : "";
+    box.innerHTML = kpis + table + (d.notes && d.notes.length ? `<small class="hint">Los valores vacíos son desconocidos, no cero.</small>` : "");
+  } catch (e) {
+    if (document.getElementById(cardId)) box.innerHTML = errorBox(e);
+  }
 }
 
 function sortByViews(rows) { return rows.slice().sort((a, b) => b.v.views - a.v.views); }

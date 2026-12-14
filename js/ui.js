@@ -1,6 +1,6 @@
 // Componentes de interfaz reutilizables. Todo devuelve HTML (strings) ya escapado.
 import { esc, fmtCompact, fmtInt, fmtDur, fmtRatio, ago, isNum, copyText, toast } from "./util.js";
-import { isSaved, toggleSaved, aiGet, aiSet, isDemo } from "./store.js";
+import { isSaved, toggleSaved, aiGet, aiSet, isDemo, creditsLeft } from "./store.js";
 import { askGemini, freePrompt, hasGemini } from "./gemini.js";
 import { outlierTier, isShort } from "./analisis.js";
 
@@ -295,6 +295,7 @@ export function renderAI(obj) {
 // Tarjeta de IA con botón principal, barra ✦ para preguntas libres y chips de sugerencias.
 // main: {label, prompt: () => string}; context: () => objeto con los datos para preguntas libres.
 export function aiCard({ key, title = "Análisis con IA", sub = "", main, context, suggestions = [], span = 12, disabled = "" }) {
+  if (!AI_ON) return ""; // El panel funciona sin IA.
   const saved = aiGet(key);
   const outId = "ai-" + (++seq);
   const run = async (btn, prompt, q) => {
@@ -350,5 +351,24 @@ function aiResult(r) {
   return `<div class="ai-meta">${r.q ? `Pregunta: «${esc(r.q)}» · ` : ""}Generado ${esc(ago(r.at))}</div>${renderAI(r.data)}`;
 }
 
+/* ---------- Botones que gastan créditos de vidIQ ---------- */
+// Muestra el costo, avisa si no alcanzan los créditos y deshabilita mientras carga.
+export function paidBtn(label, cost, fn, { cls = "btn-primary btn-sm" } = {}) {
+  const id = act(async (btn) => {
+    if (isDemo()) { toast("Esto usa vidIQ: abrí el panel con iniciar.bat para usarlo."); return; }
+    const left = creditsLeft();
+    if (cost > 0 && left != null && left < cost) { toast(`No te alcanzan los créditos: necesitás ${cost} y te quedan ${left}.`); return; }
+    btn.disabled = true; btn.classList.add("is-loading");
+    try { await fn(btn); } finally { btn.disabled = false; btn.classList.remove("is-loading"); }
+  });
+  return `<button type="button" class="btn ${cls}" data-act="${id}"${isDemo() ? ' title="Necesita conexión con vidIQ"' : ""}><span class="spinner" aria-hidden="true"></span>${esc(label)} <span class="cost">(${cost ? "≈" + cost + " créditos" : "gratis"})</span></button>`;
+}
+// Nota de costo debajo de un resultado de vidIQ.
+export function costNote(r) {
+  if (!r) return "";
+  return `<p class="cost-note">${r.cached ? "Desde caché (0 créditos)" : `Usó ${isNum(r.credits) ? r.credits : "≈5"} créditos de vidIQ`}</p>`;
+}
+
+const AI_ON = false;
 export const demoBadge = () => (isDemo() ? '<span class="pill-demo">Datos de ejemplo</span>' : "");
 export { fmtInt };

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Panel de Cansi</title>
-  <meta name="description" content="Análisis de YouTube: buscá temas, analizá videos y canales, seguí a tu competencia y las tendencias, con ayuda de IA.">
+  <meta name="description" content="Análisis de YouTube: buscá temas, analizá videos y canales, seguí a tu competencia y las tendencias, con datos de vidIQ.">
   <meta name="theme-color" content="#0B0B0F">
   <meta name="color-scheme" content="dark">
   <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -43,6 +43,7 @@
       <a href="#inicio" data-view="inicio">Inicio</a>
       <a href="#buscar" data-view="buscar">Buscar tema</a>
       <a href="#video" data-view="video">Video</a>
+      <a href="#miniaturas" data-view="miniaturas">Miniaturas</a>
       <a href="#canal" data-view="canal">Canal</a>
       <a href="#competencia" data-view="competencia">Competencia</a>
       <a href="#tendencias" data-view="tendencias">Tendencias</a>
@@ -51,8 +52,8 @@
   </header>
 
   <div id="demoBar" class="demo-bar" hidden>
-    <span><b>Estás viendo datos de ejemplo.</b> Pegá tu clave de API de YouTube para ver datos reales.</span>
-    <a class="btn btn-sm btn-light" href="#ajustes">Ir a Ajustes</a>
+    <span><b>Estás viendo datos de ejemplo.</b> Abrí el panel con <b>iniciar.bat</b> para ver datos reales de vidIQ.</span>
+    <a class="btn btn-sm btn-light" href="#ajustes">Cómo conectarlo</a>
   </div>
 
   <main id="main" tabindex="-1">
@@ -60,7 +61,7 @@
   </main>
 
   <footer class="foot">
-    <p>Tus claves y datos quedan solo en este navegador. Datos públicos de YouTube a través de la YouTube Data API.</p>
+    <p>Datos de vidIQ a través de su servidor MCP. Tu clave queda solo en el archivo .env de tu compu; tus listas, en este navegador.</p>
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

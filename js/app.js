@@ -1,6 +1,7 @@
 // Arranque, navegación por hash y eventos globales.
 import { $, $$, parseInput, toast } from "./util.js";
-import { isDemo, state } from "./store.js";
+import { isDemo, state, conn } from "./store.js";
+import { status } from "./vidiq.js";
 import { resetActions, runAction, closeMenu, errorBox, go } from "./ui.js";
 import { searchHash } from "./vistas/buscar.js";
 import * as inicio from "./vistas/inicio.js";
@@ -11,9 +12,10 @@ import * as competencia from "./vistas/competencia.js";
 import * as tendencias from "./vistas/tendencias.js";
 import * as guardados from "./vistas/guardados.js";
 import * as ajustes from "./vistas/ajustes.js";
+import * as miniaturas from "./vistas/miniaturas.js";
 
-const VIEWS = { inicio, buscar, video, canal, competencia, tendencias, guardados, ajustes };
-const TITLES = { inicio: "Inicio", buscar: "Buscar tema", video: "Video", canal: "Canal", competencia: "Competencia", tendencias: "Tendencias", guardados: "Guardados", ajustes: "Ajustes" };
+const VIEWS = { inicio, buscar, video, miniaturas, canal, competencia, tendencias, guardados, ajustes };
+const TITLES = { inicio: "Inicio", buscar: "Buscar tema", video: "Video", miniaturas: "Miniaturas", canal: "Canal", competencia: "Competencia", tendencias: "Tendencias", guardados: "Guardados", ajustes: "Ajustes" };
 
 export function parseHash() {
   const [path, qs] = location.hash.slice(1).split("?");
@@ -95,6 +97,14 @@ function bind() {
   window.addEventListener("resize", closeMenu);
 }
 
+export async function connect() {
+  const s = await status();
+  Object.assign(conn, { ok: !!s.ok, kind: s.kind || "", error: s.error || "", balance: s.balance || null, tools: s.tools || [] });
+  return conn;
+}
+
 bind();
-route();
-if (isDemo() && !state.recent.length && !location.hash) toast("Estás viendo datos de ejemplo. Pegá tu clave en Ajustes para ver datos reales.");
+connect().then(() => {
+  route();
+  if (isDemo() && !location.hash) toast(conn.kind === "noserver" ? "Datos de ejemplo: abrí el panel con iniciar.bat para ver datos de vidIQ." : "Datos de ejemplo: " + (conn.error || "revisá la conexión en Ajustes."));
+});

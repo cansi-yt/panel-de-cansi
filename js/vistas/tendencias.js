@@ -7,19 +7,19 @@ import { sectionHead, card, act, fchip, seg, skeleton, skeletonGrid, errorBox, v
 import { buildPrompt } from "../gemini.js";
 import { REGIONS, regionName } from "./ajustes.js";
 
-const FORMATS = [["all", "Todos"], ["short", "Solo Shorts"], ["long", "Solo largos"]];
+const FORMATS = [["long", "Videos largos"], ["short", "Shorts"]];
 
 export async function render(root, r, ctx) {
-  const p = { r: r.params.r || state.config.region, c: r.params.c || "0", f: r.params.f || "all" };
+  const p = { r: r.params.r || state.config.region, c: r.params.c || "0", f: r.params.f === "short" ? "short" : "long" };
   const nav = (patch) => go("#tendencias?" + new URLSearchParams({ ...p, ...patch }).toString());
 
   let cats = [];
   try { cats = await categories(p.r); } catch (e) { cats = []; }
   if (!ctx.alive()) return;
-  const catName = p.c === "0" ? "todas las categorías" : ((cats.find((c) => c.id === p.c) || {}).title || "esta categoría");
+  const catName = p.c === "0" ? "todos los temas" : ((cats.find((c) => c.id === p.c) || {}).title || "esta categoría");
 
   const tools = fchip("País", REGIONS.map(([v, t]) => [v, t]), p.r, (v) => nav({ r: v, c: "0" })) +
-    fchip("Categoría", [["0", "Todas las categorías"]].concat(cats.map((c) => [c.id, c.title])), p.c, (v) => nav({ c: v })) +
+    fchip("Tema", [["0", "Todos los temas"]].concat(cats.map((c) => [c.id, c.title])), p.c, (v) => nav({ c: v })) +
     seg("Formato", FORMATS, p.f, (v) => nav({ f: v }));
   const head = sectionHead("Tendencias", `${demoBadge()} Lo más popular hoy en ${esc(regionName(p.r))}, ${esc(catName)}.`, tools);
 
@@ -49,14 +49,14 @@ export async function render(root, r, ctx) {
     }
   });
   const nicheCard = card({
-    span: 12, title: "Tendencias de tu nicho", sub: "Lo más visto de la última semana sobre un tema. Usa 100 unidades del cupo (después queda en caché 6 h).",
+    span: 12, title: "Tendencias de tu nicho", sub: "Lo que más rápido crece esta semana sobre un tema. Usa 5 créditos de vidIQ (después queda en caché 1 h).",
     body: `<form class="inline-form" data-act-submit="${runNiche}"><input class="input" type="text" value="${esc(nicheQ)}" placeholder="Tu nicho o palabra clave, por ejemplo: recetas veganas" aria-label="Nicho o palabra clave" maxlength="120"><button class="btn btn-primary" type="submit"><span class="spinner" aria-hidden="true"></span>Ver tendencias del nicho</button></form>
       <div id="${nicheId}"></div>`
   });
 
   root.innerHTML = head + skeletonGrid([[12, "kpis"], [12, "videos"]]);
   let d;
-  try { d = await trending(p.r, p.c); } catch (e) {
+  try { d = await trending(p.r, p.c, {}, p.f); } catch (e) {
     if (!ctx.alive()) return;
     root.innerHTML = head + errorBox(e, { retry: ctx.rerender }) + `<div class="grid">${nicheCard}</div>`;
     return;
@@ -79,8 +79,8 @@ export async function render(root, r, ctx) {
     </div>`
   });
   const grid = card({
-    span: 12, title: `En tendencia en ${esc(regionName(p.r))}`, sub: "Orden de YouTube. Vistas por hora desde que se publicó cada video.",
-    menu: [{ label: "Actualizar (1 unidad)", fn: async () => { try { await trending(p.r, p.c, { fresh: true }); ctx.rerender(); } catch (e) { toast(e.message); } } }],
+    span: 12, title: `En tendencia en ${esc(regionName(p.r))}`, sub: "Videos de canales de este país que más vistas sumaron en la última hora (vidIQ).",
+    menu: [{ label: "Actualizar (5 créditos)", fn: async () => { try { await trending(p.r, p.c, { fresh: true }, p.f); ctx.rerender(); } catch (e) { toast(e.message); } } }],
     body: vids.length ? `<div class="vgrid">${vids.map((v, i) => videoCard(v, { rank: all.indexOf(v) + 1, metric: { label: "vistas/h", value: fmtCompact(Math.round(vph(v))) } })).join("")}</div>`
       : empty("Nada para mostrar", p.f === "short" ? "No hay Shorts en esta lista. Probá con «Todos»." : "No hay videos con este filtro.")
   });

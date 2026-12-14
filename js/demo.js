@@ -92,7 +92,9 @@ export function demoSearch(q, p) {
 }
 
 export function demoChannel(ref) {
-  const ch = DEMO_CHANNELS.find((c) => c.id === ref || c.handle.toLowerCase() === String(ref).toLowerCase()) || DEMO_CHANNELS[0];
+  // Si no es un canal de ejemplo conocido, se elige uno según el nombre (así cada @usuario muestra uno distinto).
+  const hash = Array.from(String(ref || "")).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const ch = DEMO_CHANNELS.find((c) => c.id === ref || c.handle.toLowerCase() === String(ref).toLowerCase()) || DEMO_CHANNELS[hash % DEMO_CHANNELS.length];
   const r = rng("channel:" + ch.id);
   const vids = [];
   let age = 1 + r() * 3;

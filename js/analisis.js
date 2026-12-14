@@ -5,8 +5,9 @@ export const SHORT_MAX = 180; // YouTube acepta Shorts de hasta 3 minutos.
 export const isShort = (v) => isNum(v.duration) && v.duration > 0 && v.duration <= SHORT_MAX;
 
 export const vpd = (v) => v.views / daysSince(v.published);
-export const vph = (v) => v.views / hoursSince(v.published);
-export const outlierScore = (v, ch) => (ch && ch.subs > 0 ? v.views / ch.subs : null);
+export const vph = (v) => (isNum(v.vphApi) && v.vphApi > 0 ? v.vphApi : v.views / hoursSince(v.published));
+// Con datos de vidIQ se usa su "breakout score" (vistas contra el promedio del canal); si no, vistas ÷ subs.
+export const outlierScore = (v, ch) => (isNum(v.breakout) && v.breakout > 0 ? v.breakout : ch && ch.subs > 0 ? v.views / ch.subs : null);
 
 export function outlierTier(x) {
   if (!isNum(x)) return "none";
@@ -49,7 +50,7 @@ export function topicScore(vids, chMap) {
 const STOP = new Set(("a al algo alguien and are as at be but by como con cual cuando de del desde donde el ella ellos en entre era es esa ese eso esta este esto for from fue ha hay he how i in is it la las le les lo los mas me mi mis muy my ni no nos o of on or para pero por porque que se ser si sin sobre son su sus te the this tiene to todo todos tu tus un una unas uno unos vs was we what why with y ya yo you your " +
   "video videos shorts short youtube parte capitulo ep episodio nuevo nueva hoy aca asi ahora mejor mejores 2024 2025 2026 vez veces cosas hice hago como hacer " +
   "durante nadie alguien tenes tiene tengo dias dia probe cada esto estos estas otra otro otros mismo siempre nunca solo sola aqui alli despues antes mientras hace quiero puedo podes debes " +
-  "cosa forma manera gente pasa vas voy van todo toda todas mucho muchos mucha poco hasta mas menos vos usted ustedes ellas sera seria fue fueron eso aquello cual cuales quien").split(" "));
+  "nuestro nuestra nuestros nuestras vuestro cosa forma manera gente pasa vas voy van todo toda todas mucho muchos mucha poco hasta mas menos vos usted ustedes ellas sera seria fue fueron eso aquello cual cuales quien").split(" "));
 
 // Palabras significativas: n = forma normalizada (para contar), o = forma original en minúscula (para mostrar).
 function words(s) {
@@ -147,7 +148,7 @@ export function seoScore(v, keyword) {
 }
 
 /* ---------- Estadísticas de canal ---------- */
-const DUR_BUCKETS = [
+export const DUR_BUCKETS = [
   { k: "short", label: "Shorts (≤3 min)", test: (d) => d <= SHORT_MAX },
   { k: "3-8", label: "3 a 8 min", test: (d) => d > SHORT_MAX && d <= 480 },
   { k: "8-15", label: "8 a 15 min", test: (d) => d > 480 && d <= 900 },

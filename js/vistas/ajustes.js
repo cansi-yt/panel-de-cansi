@@ -1,9 +1,8 @@
-// Ajustes: claves, preferencias, ficha para la IA, cupo, caché y copias de seguridad.
+// Ajustes: conexión con vidIQ, créditos, preferencias, ficha, caché y copias de seguridad.
 import { esc, fmtInt, toast, $ } from "../util.js";
-import { state, save, quotaUsed, QUOTA_LIMIT, cacheClear, cacheSize, backupData, restoreData, resetAll, DEFAULT_MODEL } from "../store.js";
+import { state, save, quotaUsed, creditsLeft, conn, cacheClear, cacheSize, backupData, restoreData, resetAll } from "../store.js";
 import { sectionHead, card, act } from "../ui.js";
-import { testKey } from "../yt.js";
-import { askGemini } from "../gemini.js";
+import { status, balance } from "../vidiq.js";
 
 export const REGIONS = [
   ["AR", "Argentina"], ["UY", "Uruguay"], ["CL", "Chile"], ["MX", "México"], ["CO", "Colombia"], ["PE", "Perú"],
@@ -38,49 +37,29 @@ export function restoreFromFile(file, after) {
 export const restoreInput = (after) => `<label class="btn btn-ghost file-btn">Restaurar copia<input type="file" accept="application/json,.json" class="sr-only" data-act-change="${act((el) => { restoreFromFile(el.files && el.files[0], after); el.value = ""; })}"></label>`;
 
 const COSTS = [
-  ["Buscar un tema", "≈ 102"], ["Tendencias de tu nicho", "≈ 102"], ["Análisis de video", "≈ 4"], ["Canal", "≈ 3"],
-  ["Competidores (por canal)", "≈ 2 + 1 total"], ["Tendencias del país", "1"], ["Agregar un competidor", "1"], ["Probar la clave", "1"]
+  ["Buscar un tema (videos + palabras clave)", "10"], ["Tendencias del país", "5"], ["Tendencias de tu nicho", "5"],
+  ["Análisis de video", "10"], ["Canal", "10"], ["Competidores (por canal)", "5"], ["Agregar un competidor", "5"],
+  ["Miniaturas: galería o parecidas", "5"], ["Puntuar una miniatura", "5"], ["Ver créditos", "0"]
 ];
 
 export async function render(root, r, ctx) {
   const c = state.config, f = state.ficha;
   const origin = location.origin && location.origin !== "null" ? location.origin : "https://cansi-yt.github.io";
 
-  const saveKeys = act(async (form, ev) => {
-    ev.preventDefault();
-    const fd = new FormData(form);
-    c.ytKey = String(fd.get("ytKey") || "").trim();
-    c.geminiKey = String(fd.get("geminiKey") || "").trim();
-    c.model = String(fd.get("model") || "").trim() || DEFAULT_MODEL;
-    save();
-    $("#demoBar").hidden = true;
-    toast("Claves guardadas.");
-  });
-  const testYt = act(async (btn) => {
-    const inp = $("#cfgYt");
-    const prev = c.ytKey;
-    c.ytKey = inp.value.trim();
+  const recheck = act(async (btn) => {
     btn.classList.add("is-loading"); btn.disabled = true;
-    try { await testKey(); toast("La clave de YouTube funciona."); save(); }
-    catch (e) { toast(e.message); c.ytKey = prev; }
-    finally { btn.classList.remove("is-loading"); btn.disabled = false; renderQuota(); }
+    const st = await status();
+    Object.assign(conn, { ok: !!st.ok, kind: st.kind || "", error: st.error || "", balance: st.balance || null, tools: st.tools || [] });
+    btn.classList.remove("is-loading"); btn.disabled = false;
+    toast(conn.ok ? "Conectado a vidIQ." : "Sigue sin conexión: " + (conn.error || "abrí el panel con iniciar.bat."));
+    ctx.rerender();
   });
-  const testAi = act(async (btn) => {
-    const prevK = c.geminiKey, prevM = c.model;
-    c.geminiKey = $("#cfgGem").value.trim(); c.model = $("#cfgModel").value.trim() || DEFAULT_MODEL;
+  const refreshBal = act(async (btn) => {
     btn.classList.add("is-loading"); btn.disabled = true;
-    try { await askGemini('Respondé exactamente {"ok":true}'); toast("La clave de Gemini funciona."); save(); }
-    catch (e) { toast(e.message); c.geminiKey = prevK; c.model = prevM; }
-    finally { btn.classList.remove("is-loading"); btn.disabled = false; }
+    try { conn.balance = await balance(); toast("Créditos actualizados."); } catch (e) { toast(e.message); }
+    btn.classList.remove("is-loading"); btn.disabled = false;
+    renderQuota();
   });
-  const togglePw = (id) => act((btn) => {
-    const i = document.getElementById(id);
-    const show = i.type === "password";
-    i.type = show ? "text" : "password";
-    btn.textContent = show ? "Ocultar" : "Mostrar";
-    btn.setAttribute("aria-pressed", String(show));
-  });
-
   const savePrefs = act((form, ev) => {
     ev.preventDefault();
     const fd = new FormData(form);
@@ -104,33 +83,28 @@ export async function render(root, r, ctx) {
   });
   const clearC = act(() => { cacheClear(); toast("Caché vaciada."); renderQuota(); });
 
+  const stateTxt = conn.ok
+    ? `<p class="conn ok"><b>● Conectado a vidIQ.</b> ${conn.tools.length} herramientas disponibles.</p>`
+    : conn.kind === "noserver"
+      ? `<p class="conn bad"><b>● Sin conexión.</b> Estás abriendo la página sin el servidor del panel (por ejemplo desde GitHub Pages o con doble clic), así que solo se ven datos de ejemplo.</p>`
+      : `<p class="conn bad"><b>● Sin conexión.</b> ${esc(conn.error || "El servidor del panel no pudo hablar con vidIQ.")}</p>`;
   const keys = card({
-    title: "Claves", span: 7,
-    sub: "Se guardan solo en este navegador. Nunca se suben al repositorio.",
-    body: `<form class="form-grid" data-act-submit="${saveKeys}" autocomplete="off">
-      <label class="field wide"><span>Clave de API de YouTube</span>
-        <div class="inline-form"><input id="cfgYt" class="input" name="ytKey" type="password" spellcheck="false" autocomplete="off" placeholder="AIza…" value="${esc(c.ytKey)}">
-        <button type="button" class="btn btn-ghost" data-act="${togglePw("cfgYt")}" aria-pressed="false">Mostrar</button>
-        <button type="button" class="btn btn-ghost" data-act="${testYt}"><span class="spinner" aria-hidden="true"></span>Probar</button></div>
-        <small>Creala en Google Cloud → APIs y servicios → Credenciales. Restringila a «YouTube Data API v3» y a <code>${esc(origin)}/*</code>. Guía paso a paso en el README.</small>
-      </label>
-      <label class="field wide"><span>Clave de la API de Gemini</span>
-        <div class="inline-form"><input id="cfgGem" class="input" name="geminiKey" type="password" spellcheck="false" autocomplete="off" placeholder="AIza…" value="${esc(c.geminiKey)}">
-        <button type="button" class="btn btn-ghost" data-act="${togglePw("cfgGem")}" aria-pressed="false">Mostrar</button>
-        <button type="button" class="btn btn-ghost" data-act="${testAi}"><span class="spinner" aria-hidden="true"></span>Probar</button></div>
-        <small>Gratis en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. En el plan gratis, Google puede usar lo que enviás para mejorar sus productos.</small>
-      </label>
-      <label class="field wide"><span>Modelo de Gemini</span>
-        <input id="cfgModel" name="model" type="text" spellcheck="false" placeholder="${DEFAULT_MODEL}" value="${esc(c.model)}">
-        <small><code>${DEFAULT_MODEL}</code> siempre apunta al Flash más nuevo con plan gratis.</small>
-      </label>
-      <div class="wide btn-row"><button type="submit" class="btn btn-primary">Guardar claves</button></div>
-    </form>`
+    title: "Conexión con vidIQ", span: 7,
+    sub: "Los datos salen de tu cuenta de vidIQ. Tu clave vive solo en el archivo .env de la carpeta del panel, nunca en el navegador ni en GitHub.",
+    body: `${stateTxt}
+      <ol class="steps">
+        <li>Instalá <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> (versión LTS), una sola vez.</li>
+        <li>Generá tu clave en <a href="https://app.vidiq.com" target="_blank" rel="noopener">app.vidiq.com</a> → Account Settings → MCP.</li>
+        <li>En la carpeta del panel, hacé doble clic en <b>iniciar.bat</b>. La primera vez te pide la clave y la guarda en <code>.env</code>.</li>
+        <li>Se abre <code>http://localhost:3000</code> con datos reales. Dejá abierta la ventana negra mientras lo usás.</li>
+      </ol>
+      <div class="btn-row"><button type="button" class="btn btn-primary" data-act="${recheck}"><span class="spinner" aria-hidden="true"></span>Volver a probar la conexión</button></div>
+      <small class="hint">Para cambiar la clave, editá el archivo <code>.env</code> (o borralo y abrí iniciar.bat de nuevo) y reiniciá el panel.</small>`
   });
 
   const quota = card({
-    title: "Cupo de hoy", span: 5, id: "quotaCard",
-    sub: "10.000 unidades por día. Se renueva a la medianoche, hora del Pacífico (04:00 o 05:00 en Argentina).",
+    title: "Créditos de vidIQ", span: 5, id: "quotaCard",
+    sub: "Cada consulta nueva gasta créditos de tu plan. Lo que ya consultaste queda en caché y no vuelve a gastar.",
     body: `<div id="quotaBody"></div>`
   });
 
@@ -145,7 +119,7 @@ export async function render(root, r, ctx) {
   });
 
   const ficha = card({
-    title: "Ficha de tu canal", span: 6, sub: "La IA la usa para adaptar cada recomendación a vos.",
+    title: "Ficha de tu canal", span: 6, sub: "Tu nicho se usa como sugerencia en Tendencias y Miniaturas.",
     body: `<form class="form-grid" data-act-submit="${saveFicha}">
       <label class="field"><span>Nombre del canal</span><input name="nombre" type="text" maxlength="100" value="${esc(f.nombre)}"></label>
       <label class="field"><span>Nicho en una frase</span><input name="nicho" type="text" maxlength="200" value="${esc(f.nicho)}" placeholder="Ej.: tecnología útil sin vueltas"></label>
@@ -158,32 +132,36 @@ export async function render(root, r, ctx) {
 
   const backup = card({
     title: "Copia de seguridad", span: 6,
-    sub: "Incluye guardados, competidores, búsquedas, ficha y respuestas de la IA. No incluye tus claves.",
+    sub: "Incluye guardados, competidores, búsquedas y ficha. No incluye tu clave.",
     body: `<div class="btn-row"><button type="button" class="btn btn-primary" data-act="${act(downloadBackup)}">Descargar copia</button>${restoreInput(() => ctx.rerender())}</div>
       <small class="hint">También sirve para pasar tus datos a otro navegador. Acepta copias de la versión anterior del panel.</small>`
   });
 
   const danger = card({
-    title: "Borrar todo", span: 6, sub: "Borra claves, guardados, competidores y caché de este navegador.",
+    title: "Borrar todo", span: 6, sub: "Borra guardados, competidores y caché de este navegador. Tu clave de vidIQ (.env) no se toca.",
     body: `<div class="btn-row"><button type="button" class="btn btn-ghost btn-danger" data-act="${wipe}">Borrar todos los datos</button></div>`
   });
 
-  root.innerHTML = sectionHead("Ajustes", "Claves, preferencias y copias de seguridad.") +
+  root.innerHTML = sectionHead("Ajustes", "Conexión con vidIQ, créditos, preferencias y copias de seguridad.") +
     `<div class="grid">${keys}${quota}${prefs}${ficha}${backup}${danger}</div>`;
 
   function renderQuota() {
     const u = quotaUsed();
-    const p = Math.min(100, (u / QUOTA_LIMIT) * 100);
+    const left = creditsLeft();
+    const bal = conn.balance || {};
+    const max = (bal.maxRenewableCredits || 0) + (bal.maxAddOnCredits || 0);
+    const p = left != null && max ? Math.min(100, (left / max) * 100) : 0;
     const el = document.getElementById("quotaBody");
     if (!el) return;
     el.innerHTML = `<div class="quota">
-        <div class="kpi-value num">${esc(fmtInt(u))} <span class="muted" style="font-size:15px">/ ${fmtInt(QUOTA_LIMIT)} unidades usadas hoy</span></div>
-        <div class="quota-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${QUOTA_LIMIT}" aria-valuenow="${u}" aria-label="Cupo usado hoy"><i class="${p > 80 ? "warn" : ""}" style="width:${p.toFixed(1)}%"></i></div>
-        <small class="hint">Cuenta lo que gastó este navegador. Si usás la misma clave en otro lado, el cupo real puede ser menor.</small>
+        <div class="kpi-value num">${left == null ? "—" : esc(fmtInt(left))} <span class="muted" style="font-size:15px">créditos disponibles</span></div>
+        ${left != null && max ? `<div class="quota-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${left}" aria-label="Créditos disponibles"><i class="${p < 20 ? "warn" : ""}" style="width:${p.toFixed(1)}%"></i></div>` : ""}
+        <small class="hint">${esc(fmtInt(u))} usados hoy desde este panel.${bal.renewableResetsAt ? " Se renuevan el " + esc(new Date(bal.renewableResetsAt).toLocaleDateString("es-AR", { day: "numeric", month: "long" })) + "." : ""}</small>
       </div>
       <ul class="cost-list">${COSTS.map(([a, b]) => `<li><span>${esc(a)}</span><b>${esc(b)}</b></li>`).join("")}</ul>
-      <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-act="${clearC}">Vaciar caché (${cacheSize()} consultas guardadas)</button></div>
-      <small class="hint">La caché guarda búsquedas y canales 6 h y tendencias 1 h: repetir una consulta no gasta cupo.</small>`;
+      <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-act="${refreshBal}"${conn.ok ? "" : " disabled"}><span class="spinner" aria-hidden="true"></span>Actualizar créditos</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-act="${clearC}">Vaciar caché del navegador (${cacheSize()})</button></div>
+      <small class="hint">El servidor guarda búsquedas, canales y videos 12 a 24 h, y tendencias 1 h: repetir una consulta no gasta créditos.</small>`;
   }
   renderQuota();
 }

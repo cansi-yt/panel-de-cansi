@@ -6,7 +6,7 @@ const OLD_KEY = "panel-de-cansi-v1";
 const CACHE_KEY = "panel-de-cansi-cache-v2";
 export const MAX_COMPETITORS = 10;
 export const DEFAULT_MODEL = "gemini-flash-latest";
-export const QUOTA_LIMIT = 10000;
+export const QUOTA_LIMIT = 0; // ya no se usa: vidIQ funciona con créditos
 
 function defaults() {
   return {
@@ -17,6 +17,7 @@ function defaults() {
     saved: { videos: [], channels: [], topics: [], ideas: [] },
     recent: [],
     ai: {},
+    measures: [],
     quota: { day: ptDay(), used: 0 }
   };
 }
@@ -73,6 +74,7 @@ function load() {
       },
       recent: Array.isArray(s.recent) ? s.recent.slice(0, 12) : [],
       ai: s.ai && typeof s.ai === "object" ? s.ai : {},
+      measures: Array.isArray(s.measures) ? s.measures.slice(0, 50) : [],
       quota: s.quota && s.quota.day ? s.quota : base.quota
     };
   } catch (e) {
@@ -97,16 +99,23 @@ export function save() {
 }
 save();
 
-export const hasYtKey = () => !!(state.config.ytKey || "").trim();
-export const isDemo = () => !hasYtKey();
+// Conexión con vidIQ (la decide app.js al arrancar, preguntándole al servidor local).
+export const conn = { ok: false, kind: "noserver", error: "", balance: null, tools: [] };
+export const hasYtKey = () => conn.ok;
+export const isDemo = () => !conn.ok;
 
-/* ---------- Cupo diario ---------- */
+/* ---------- Créditos de vidIQ usados hoy ---------- */
 function rollQuota() {
   const day = ptDay();
   if (state.quota.day !== day) state.quota = { day, used: 0 };
 }
-export function quotaAdd(n) { rollQuota(); state.quota.used += n; save(); }
+export function creditsAdd(n) {
+  rollQuota(); state.quota.used += n; save();
+  if (conn.balance && typeof conn.balance.totalCredits === "number") conn.balance.totalCredits = Math.max(0, conn.balance.totalCredits - n);
+}
+export const quotaAdd = creditsAdd;
 export function quotaUsed() { rollQuota(); return state.quota.used; }
+export function creditsLeft() { return conn.balance && typeof conn.balance.totalCredits === "number" ? conn.balance.totalCredits : null; }
 
 /* ---------- Caché ---------- */
 let cache = {};
@@ -205,6 +214,15 @@ export function snapshot(ch) {
   }
 }
 
+/* ---------- Mediciones de relanzamiento ---------- */
+// Guarda las vistas por hora de un video antes de cambiarle título o miniatura, para comparar después.
+export function addMeasure(v, vphNow) {
+  state.measures = [{ id: v.id, title: v.title, channelId: v.channelId || "", vph: vphNow, at: Date.now() }].concat(state.measures.filter((m) => m.id !== v.id)).slice(0, 50);
+  save();
+}
+export function getMeasure(id) { return state.measures.find((m) => m.id === id) || null; }
+export function removeMeasure(id) { state.measures = state.measures.filter((m) => m.id !== id); save(); }
+
 /* ---------- Resultados de IA ---------- */
 export function aiGet(k) { return state.ai[k] || null; }
 export function aiSet(k, v) {
@@ -219,7 +237,7 @@ export function backupData() {
   return {
     app: "panel-de-cansi", version: 2, exportedAt: new Date().toISOString(),
     ficha: state.ficha, competitors: state.competitors, saved: state.saved,
-    recent: state.recent, ai: state.ai,
+    recent: state.recent, ai: state.ai, measures: state.measures,
     prefs: { region: state.config.region, lang: state.config.lang, myChannel: state.config.myChannel, model: state.config.model }
   };
 }
@@ -243,6 +261,7 @@ export function restoreData(d) {
   }
   if (Array.isArray(d.recent)) state.recent = d.recent.slice(0, 12);
   if (d.ai && typeof d.ai === "object") state.ai = d.ai;
+  if (Array.isArray(d.measures)) state.measures = d.measures.filter((m) => m && typeof m.id === "string").slice(0, 50);
   if (d.prefs) {
     ["region", "lang", "myChannel", "model"].forEach((k) => { if (typeof d.prefs[k] === "string" && d.prefs[k]) state.config[k] = d.prefs[k]; });
   }

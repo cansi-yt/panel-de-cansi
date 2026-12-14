@@ -68,16 +68,24 @@ export async function render(root, r, ctx) {
     return { ...x, st, g: growth(x.comp) };
   });
 
+  // Mi canal (de Ajustes) para el botón «Comparar con mi canal».
+  const mc = (state.config.myChannel || "").trim();
+  const mine = mc ? parseInput(mc.startsWith("@") || /youtu|^UC/.test(mc) ? mc : "@" + mc) : null;
+  const myRef = mine && mine.type === "channel" ? mine.ref : "";
+  const cmpLink = (id) => (myRef
+    ? `<a class="btn btn-ghost btn-xs" href="#canal/${encodeURIComponent(myRef)}?cmp=${encodeURIComponent(id)}">Comparar con mi canal</a>`
+    : '<a class="btn btn-ghost btn-xs" href="#ajustes" title="Configurá tu canal en Ajustes">Configurar mi canal</a>');
+
   const table = card({
     span: 12, title: "Comparación", sub: "Crecimiento: suscriptores por mes desde que empezaste a seguirlos. Mientras no haya historial, se muestran las vistas de sus videos de los últimos 30 días.",
     menu: [{ label: "Copiar tabla", fn: () => copyText(items.map((x) => `${x.channel.title}\t${x.channel.subs}\t${Math.round(x.st.avg20 || 0)}\t${freqLabel(x.st.perWeek)}\t${fmtPct(x.st.eng, 2)}`).join("\n")) }],
-    body: `<div class="table-wrap"><table class="t"><thead><tr><th scope="col">Canal</th><th scope="col" class="n">Subs</th><th scope="col" class="n">Crecimiento</th><th scope="col" class="n">Vistas prom. (últ. 20)</th><th scope="col" class="n">Frecuencia</th><th scope="col" class="n">Engagement</th><th scope="col">Últimos 12 videos</th><th scope="col" class="n">Último video</th></tr></thead><tbody>
+    body: `<div class="table-wrap"><table class="t"><thead><tr><th scope="col">Canal</th><th scope="col" class="n">Subs</th><th scope="col" class="n">Crecimiento</th><th scope="col" class="n">Vistas prom. (últ. 20)</th><th scope="col" class="n">Frecuencia</th><th scope="col" class="n">Engagement</th><th scope="col">Últimos 12 videos</th><th scope="col" class="n">Último video</th><th scope="col">Comparar</th></tr></thead><tbody>
       ${items.map((x) => {
         const gr = x.g ? `<span class="delta ${x.g.perMonth >= 0 ? "pos" : "neg"}">${x.g.perMonth >= 0 ? "+" : "−"}${esc(fmtCompact(Math.abs(Math.round(x.g.perMonth))))}/mes</span>` : `<span class="muted">${esc(fmtCompact(x.st.views30))} vistas 30 d</span>`;
         const spark = x.st.videos.slice(0, 12).reverse().map((v) => v.views);
         return `<tr><td><div class="t-ch">${avatar(x.channel, 32)}<a class="ch-link" href="#canal/${encodeURIComponent(x.channel.id)}">${esc(x.channel.title)}</a></div></td>
           <td class="n">${esc(x.channel.subs == null ? "Ocultos" : fmtCompact(x.channel.subs))}</td><td class="n">${gr}</td><td class="n">${esc(fmtCompact(x.st.avg20))}</td>
-          <td class="n">${esc(freqLabel(x.st.perWeek))}</td><td class="n">${esc(fmtPct(x.st.eng, 2))}</td><td>${lineChart(spark, { w: 130, h: 36, label: "Vistas de los últimos 12 videos de " + x.channel.title })}</td><td class="n">${esc(x.st.lastUpload ? ago(x.st.lastUpload) : "—")}</td></tr>`;
+          <td class="n">${esc(freqLabel(x.st.perWeek))}</td><td class="n">${esc(fmtPct(x.st.eng, 2))}</td><td>${lineChart(spark, { w: 130, h: 36, label: "Vistas de los últimos 12 videos de " + x.channel.title })}</td><td class="n">${esc(x.st.lastUpload ? ago(x.st.lastUpload) : "—")}</td><td>${cmpLink(x.channel.id)}</td></tr>`;
       }).join("")}
     </tbody></table></div>${d.errors && d.errors.length ? `<p class="hint">No se pudieron cargar: ${esc(d.errors.join(", "))}.</p>` : ""}`
   });

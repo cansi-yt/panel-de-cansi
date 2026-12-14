@@ -1,6 +1,6 @@
 // Inicio: insight principal, tendencias de hoy, competidores y búsquedas recientes.
 import { esc, fmtCompact, fmtInt, fmtRatio, ago } from "../util.js";
-import { state, isDemo, quotaUsed, QUOTA_LIMIT } from "../store.js";
+import { state, isDemo, quotaUsed, creditsLeft } from "../store.js";
 import { trending, competitorsData } from "../data.js";
 import { vph, channelStats } from "../analisis.js";
 import { sectionHead, card, skeleton, errorBox, kpi, demoBadge, avatar, thumb, medBadge, empty } from "../ui.js";
@@ -27,7 +27,7 @@ export async function render(root, r, ctx) {
     ${card({
       span: 4, title: "Tu actividad",
       body: `<div class="kpi-row">
-        ${kpi("Cupo usado hoy", fmtInt(used), { sub: `de ${fmtInt(QUOTA_LIMIT)}` })}
+        ${kpi("Créditos vidIQ", creditsLeft() == null ? "—" : fmtInt(creditsLeft()), { sub: `quedan · ${fmtInt(used)} usados hoy` })}
         ${kpi("Competidores", fmtInt(state.competitors.length), { sub: '<a href="#competencia">ver</a>' })}
         ${kpi("Guardados", fmtInt(savedCount), { sub: '<a href="#guardados">ver</a>' })}
         ${kpi("Búsquedas", fmtInt(state.recent.length), { sub: "recientes" })}
