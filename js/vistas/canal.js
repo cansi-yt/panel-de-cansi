@@ -1,11 +1,11 @@
 // Canal: ficha, últimos 50 videos con outliers, patrones e IA.
 import { esc, fmtCompact, fmtInt, fmtDur, fmtDate, fmtPct, fmtRatio, fmtDec, ago, isNum, copyText, toast, parseInput } from "../util.js";
-import { state, isDemo, isCompetitor, addCompetitor, removeCompetitor, snapshot, isSaved, toggleSaved, MAX_COMPETITORS, addIdea, addMeasure, getMeasure, removeMeasure } from "../store.js";
+import { state, isDemo, isCompetitor, addCompetitor, removeCompetitor, snapshot, isSaved, toggleSaved, MAX_COMPETITORS, addIdea, addMeasure, getMeasure, removeMeasure, hasYouTube } from "../store.js";
 import { channelDetail, channelCached } from "../data.js";
 import { channelStats, freqLabel, DAYS, DAYS_LONG, BANDS, engagement, isShort, vph } from "../analisis.js";
 import * as dg from "../diagnostico.js";
 import * as vq from "../vidiq.js";
-import { sectionHead, card, act, skeletonGrid, errorBox, barChart, hBars, dotMatrix, medBadge, outlierBadge, kpi, aiCard, demoBadge, go, avatar, thumb, ICON, empty, fchip, paidBtn, costNote } from "../ui.js";
+import { sectionHead, card, act, skeletonGrid, errorBox, barChart, hBars, dotMatrix, medBadge, outlierBadge, kpi, aiCard, demoBadge, go, avatar, thumb, ICON, empty, fchip, paidBtn, costNote, sourceTag } from "../ui.js";
 import { buildPrompt } from "../gemini.js";
 
 function intro(root) {
@@ -64,7 +64,7 @@ export async function render(root, r, ctx) {
     span: 12,
     menu: [
       { label: "Copiar link del canal", fn: () => copyText(ytUrl) },
-      { label: "Actualizar datos (5–10 créditos de vidIQ)", fn: async () => { try { await channelDetail(ref, { fresh: true }); ctx.rerender(); } catch (e) { toast(e.message); } } }
+      { label: hasYouTube() ? "Actualizar datos (YouTube · gratis)" : "Actualizar datos (5–10 créditos de vidIQ)", fn: async () => { try { await channelDetail(ref, { fresh: true }); ctx.rerender(); } catch (e) { toast(e.message); } } }
     ],
     body: `<div class="ch-head">${avatar(ch, 72)}<div><h2 class="ch-name">${esc(ch.title)}</h2><p class="ch-handle">${esc(ch.handle || "")}${ch.country ? " · " + esc(ch.country) : ""} · ${fmtInt(ch.videoCount)} videos</p></div>
       <div class="btn-row"><button type="button" class="btn btn-primary" data-act="${compBtn}">${comp ? "✓ En competidores" : "+ Agregar a competidores"}</button>
@@ -73,7 +73,7 @@ export async function render(root, r, ctx) {
   });
 
   const kpis = card({
-    span: 12, title: "Ficha",
+    span: 12, title: "Ficha", sub: sourceTag(d),
     body: `<div class="kpi-row">
       ${kpi("Suscriptores", ch.subs == null ? "Ocultos" : fmtCompact(ch.subs), { cls: "big" })}
       ${kpi("Vistas totales", fmtCompact(ch.views))}

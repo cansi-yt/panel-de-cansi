@@ -1,8 +1,13 @@
 # YouTube Strategy Hub
 
-Tu panel de análisis de YouTube con **datos de vidIQ**: buscá cualquier tema, analizá videos y canales, seguí a tu competencia, mirá las tendencias y armá miniaturas con más chances de clic.
+Tu panel de análisis de YouTube: buscá cualquier tema, analizá videos y canales, seguí a tu competencia, mirá las tendencias y armá miniaturas con más chances de clic.
 
-No usa IA ni claves de Google. Los datos salen de tu cuenta de vidIQ a través de su servidor MCP (`https://mcp.vidiq.com/mcp`). Tu clave de vidIQ queda solo en el archivo `.env` de tu compu: nunca llega al navegador ni a GitHub.
+Funciona en **modo híbrido**:
+
+- **YouTube Data API v3 (gratis):** canales, videos, búsquedas, tendencias y comentarios. Tiene un cupo de 10.000 unidades por día.
+- **vidIQ (créditos de tu plan):** lo que YouTube no da, como volumen y competencia de palabras clave, outliers de vidIQ, miniaturas parecidas, cambios que funcionaron, puntajes de miniatura y título, y títulos sugeridos. Siempre va detrás de un botón que dice cuánto gasta.
+
+Si no cargás la clave de YouTube, todo sale de vidIQ como antes. Las dos claves quedan solo en el archivo `.env` de tu compu: nunca llegan al navegador ni a GitHub.
 
 ---
 
@@ -17,19 +22,45 @@ No usa IA ni claves de Google. Los datos salen de tu cuenta de vidIQ a través d
 
 ¿Querés cambiar la clave? Borrá el archivo `.env` y volvé a abrir `iniciar.bat`, o editalo con el Bloc de notas (`VIDIQ_API_KEY=tu_clave`).
 
+## Claves
+
+El archivo `.env` (en la carpeta del panel, nunca se sube a GitHub) tiene una clave por línea, sin espacios ni comillas:
+
+```
+VIDIQ_API_KEY=tu_clave_de_vidiq
+YT_API_KEY=tu_clave_de_youtube
+```
+
+**Clave de YouTube (opcional, gratis):**
+
+1. Entrá a <https://console.cloud.google.com>, creá un proyecto y habilitá la **YouTube Data API v3**.
+2. Andá a **APIs y servicios → Credenciales → Crear credenciales → Clave de API**.
+3. En la clave, elegí **Restringir clave → YouTube Data API v3** y guardá.
+4. Agregá la línea `YT_API_KEY=…` en `.env` y volvé a abrir `iniciar.bat`.
+
+En **Ajustes → Conexión con YouTube** ves si quedó conectada y cuánto cupo usaste hoy. El cupo se renueva a la medianoche hora del Pacífico.
+
+Para probar la conexión con vidIQ sin abrir el panel: `node server/server.js --test`.
+
 > La versión publicada en GitHub Pages (`cansi-yt.github.io/panel-de-cansi`) solo muestra **datos de ejemplo**: GitHub Pages no puede guardar tu clave de forma segura ni hablar con vidIQ. Para datos reales, usá `iniciar.bat`.
 
 ## Secciones
 
-| Sección | Qué hace | Créditos de vidIQ |
-| --- | --- | --- |
-| **Inicio** | Lo que más rápido crece hoy, tus competidores y tus búsquedas | 5 (+5 por competidor) |
-| **Buscar tema** | Volumen y competencia de la palabra clave, palabras relacionadas y videos outlier del tema | 10 |
-| **Video** | Estadísticas, outlier contra su canal, tags, puntaje SEO y **análisis profundo** (ver abajo) | 10 + opcionales |
-| **Miniaturas** | Galería de outliers/tendencias/competencia, patrones de color, miniaturas parecidas, cambios que funcionaron, puntaje de vidIQ y simulador para probar la tuya | 5 por consulta |
-| **Canal** | Ficha, últimos videos, outliers, mejor día y horario, **tu último video contra los anteriores**, **relanzar videos** y **comparar con un competidor** | 10 + opcionales |
-| **Competencia** | Hasta 10 canales, sus últimos videos y sus outliers; botón «Comparar con mi canal» | 5 por canal |
-| **Tendencias** | Lo que más rápido suma vistas por país y tema, y tendencias de tu nicho | 5 |
+Cada tarjeta muestra de dónde salen sus datos: **«YouTube · gratis»**, **«vidIQ · X créditos»** o **«desde caché»**.
+
+| Sección | Qué hace | Con YouTube (unidades) | Solo vidIQ (créditos) |
+| --- | --- | --- | --- |
+| **Inicio** | Tendencias de hoy, tus competidores y tus búsquedas | 1 (+2 por competidor) | 5 (+5 por competidor) |
+| **Buscar tema** | Videos del tema, puntaje del tema y palabras relacionadas | 102 | 5 |
+| ↳ opcional | Palabras clave y outliers de vidIQ | — | 5 cada uno |
+| **Video** | Estadísticas, mediana del canal, tags, SEO, comentarios y **análisis profundo** | 5 | 10 (+5 comentarios) |
+| **Miniaturas** | Galería, patrones de color y simulador | igual que la fuente de la galería | 5 por consulta |
+| ↳ opcional | Parecidas, cambios que funcionaron, puntaje | — | 5 cada uno |
+| **Canal** | Ficha, últimos 50 videos, patrones, tu último video, relanzar y comparar | 3 (+3 el canal a comparar) | 10 (+10) |
+| **Competencia** | Hasta 10 canales, sus últimos videos y sus outliers | 1 + 2 por canal | 5 por canal |
+| **Tendencias** | Lo más popular del país (categorías reales de YouTube) y de tu nicho | 1 · nicho 102 | 5 · nicho 5 |
+
+Todo queda en caché en `server/cache.json`: YouTube 6 a 12 h (tendencias 1 h, categorías 7 días) y vidIQ 12 a 24 h. Repetir una consulta no gasta.
 
 ## Análisis profundo
 
@@ -49,14 +80,14 @@ Por defecto todo se calcula **gratis** con los datos que ya se cargaron (reglas 
 
 **En Canal:** «Lo mejor de tu último video» (ideas para el próximo con vidIQ: 5), «Relanzar videos» con «Guardar para medir» (anota las vistas por hora de hoy para comparar a los 7 días) y «Comparar con un competidor» (si el otro canal no está en caché: 10).
 
-**Caché:** el servidor guarda las respuestas (búsquedas, canales y videos de 12 a 24 h; tendencias 1 h) en `server/cache.json`. Repetir una consulta no gasta créditos. En **Ajustes** ves los créditos que te quedan.
+**Caché:** el servidor guarda las respuestas en `server/cache.json` (ver arriba). En **Ajustes** ves los créditos de vidIQ que te quedan y el cupo de YouTube usado hoy.
 
 **Probar mi miniatura** (en Miniaturas) funciona 100 % en tu navegador: tu imagen no se sube a ningún lado.
 
 ## Para usuarios avanzados
 
 - Sin `iniciar.bat`: `node server/server.js` y abrí <http://localhost:3000>.
-- Opciones en `.env`: `PORT=3001`, `VIDIQ_MCP_URL=…`, `VIDIQ_AUTH_HEADER=…` (si vidIQ te indica un encabezado distinto de `Authorization: Bearer`).
+- Opciones en `.env`: `YT_API_KEY=…` (YouTube, opcional), `PORT=3001`, `VIDIQ_MCP_URL=…`, `VIDIQ_AUTH_HEADER=…` (si vidIQ te indica un encabezado distinto de `Authorization: Bearer`).
 - El servidor solo permite herramientas de **lectura** de vidIQ (nada que publique, edite o suba).
 - `GET /api/tools/schema/<herramienta>` devuelve los parámetros que acepta cada herramienta (no gasta créditos). El panel lo usa para mandar solo parámetros válidos, y la primera vez que usa cada herramienta muestra la respuesta cruda en la consola (F12).
 - Modo de prueba sin gastar: `VIDIQ_OFFLINE=1` en `.env` hace que el servidor responda solo desde la caché.
@@ -64,7 +95,8 @@ Por defecto todo se calcula **gratis** con los datos que ya se cargaron (reglas 
 ## Estructura
 
 - `iniciar.bat`: arranca todo con doble clic.
-- `server/server.js`: servidor local sin dependencias. Sirve la página y hace de puente con vidIQ.
+- `server/server.js`: servidor local sin dependencias. Sirve la página y hace de puente con vidIQ y con YouTube (`/api/yt/<endpoint>`, solo lectura: search, videos, channels, playlistItems, videoCategories y commentThreads).
+- `js/yt.js`: cliente de YouTube (mismo formato de video y canal que vidIQ).
 - `index.html`, `styles.css`: página y diseño (tema oscuro).
 - `js/vidiq.js`: llamadas a vidIQ y normalización de datos.
 - `js/diagnostico.js`: reglas y puntajes del análisis profundo (funciones puras, con cada umbral comentado).

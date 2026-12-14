@@ -99,7 +99,7 @@ function bind() {
 
 export async function connect() {
   const s = await status();
-  Object.assign(conn, { ok: !!s.ok, kind: s.kind || "", error: s.error || "", balance: s.balance || null, tools: s.tools || [] });
+  Object.assign(conn, { ok: !!s.ok, kind: s.kind || "", error: s.error || "", balance: s.balance || null, tools: s.tools || [], yt: s.yt || { ok: false, kind: s.kind || "noserver", error: "", quota: { used: 0, limit: 10000 } } });
   return conn;
 }
 

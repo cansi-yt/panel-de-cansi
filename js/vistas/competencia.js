@@ -4,7 +4,7 @@ import { state, isDemo, addCompetitor, removeCompetitor, snapshot, MAX_COMPETITO
 import { competitorsData } from "../data.js";
 import { channelByRef } from "../yt.js";
 import { channelStats, freqLabel, growth } from "../analisis.js";
-import { sectionHead, card, act, seg, skeletonGrid, errorBox, lineChart, medBadge, aiCard, demoBadge, avatar, thumb, empty, chLink } from "../ui.js";
+import { sectionHead, card, act, seg, skeletonGrid, errorBox, lineChart, medBadge, aiCard, demoBadge, avatar, thumb, empty, chLink, sourceTag } from "../ui.js";
 import { buildPrompt } from "../gemini.js";
 
 let outPeriod = 30;
@@ -77,7 +77,7 @@ export async function render(root, r, ctx) {
     : '<a class="btn btn-ghost btn-xs" href="#ajustes" title="Configurá tu canal en Ajustes">Configurar mi canal</a>');
 
   const table = card({
-    span: 12, title: "Comparación", sub: "Crecimiento: suscriptores por mes desde que empezaste a seguirlos. Mientras no haya historial, se muestran las vistas de sus videos de los últimos 30 días.",
+    span: 12, title: "Comparación", sub: "Crecimiento: suscriptores por mes desde que empezaste a seguirlos. Mientras no haya historial, se muestran las vistas de sus videos de los últimos 30 días. " + sourceTag(d),
     menu: [{ label: "Copiar tabla", fn: () => copyText(items.map((x) => `${x.channel.title}\t${x.channel.subs}\t${Math.round(x.st.avg20 || 0)}\t${freqLabel(x.st.perWeek)}\t${fmtPct(x.st.eng, 2)}`).join("\n")) }],
     body: `<div class="table-wrap"><table class="t"><thead><tr><th scope="col">Canal</th><th scope="col" class="n">Subs</th><th scope="col" class="n">Crecimiento</th><th scope="col" class="n">Vistas prom. (últ. 20)</th><th scope="col" class="n">Frecuencia</th><th scope="col" class="n">Engagement</th><th scope="col">Últimos 12 videos</th><th scope="col" class="n">Último video</th><th scope="col">Comparar</th></tr></thead><tbody>
       ${items.map((x) => {

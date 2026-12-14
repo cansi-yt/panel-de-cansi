@@ -24,6 +24,15 @@ if not exist ".env" (
   call :guardar
 )
 
+findstr /b /c:"YT_API_KEY=" ".env" >nul 2>nul
+if errorlevel 1 (
+  echo.
+  echo  Aviso: tu .env no tiene YT_API_KEY ^(clave de YouTube Data API v3^).
+  echo  Es opcional: con ella canales, videos, busquedas y tendencias salen gratis.
+  echo  Como crearla: Ajustes -^> Conexion con YouTube, dentro del panel.
+  echo.
+)
+
 start "" cmd /c "timeout /t 2 >nul & start http://localhost:3000"
 node server\server.js
 pause

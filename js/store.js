@@ -100,9 +100,13 @@ export function save() {
 save();
 
 // Conexión con vidIQ (la decide app.js al arrancar, preguntándole al servidor local).
-export const conn = { ok: false, kind: "noserver", error: "", balance: null, tools: [] };
-export const hasYtKey = () => conn.ok;
-export const isDemo = () => !conn.ok;
+// conn.ok = vidIQ conectado; conn.yt = estado de la YouTube Data API (gratis).
+export const conn = { ok: false, kind: "noserver", error: "", balance: null, tools: [], yt: { ok: false, kind: "noserver", error: "", quota: { used: 0, limit: 10000 } } };
+export const hasVidiq = () => conn.ok;
+export const hasYouTube = () => !!(conn.yt && conn.yt.ok);
+export const hasYtKey = () => conn.ok || hasYouTube();
+// Datos de ejemplo solo si no hay ninguna de las dos fuentes.
+export const isDemo = () => !conn.ok && !hasYouTube();
 
 /* ---------- Créditos de vidIQ usados hoy ---------- */
 function rollQuota() {

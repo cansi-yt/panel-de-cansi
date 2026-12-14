@@ -1,13 +1,13 @@
 // Análisis de video: diagnóstico, títulos, hashtags, miniatura recomendada, comentarios,
 // reproductor, estadísticas, tags y SEO. Lo que gasta créditos de vidIQ va detrás de un botón con su costo.
 import { esc, fmtCompact, fmtInt, fmtDur, fmtDate, fmtPct, fmtRatio, ago, isNum, isVideoId, copyText, toast, parseInput, normalize } from "../util.js";
-import { state, isDemo, addIdea, creditsLeft } from "../store.js";
-import { videoDetail, channelMedian, keywordData } from "../data.js";
+import { state, isDemo, addIdea, creditsLeft, hasYouTube, hasVidiq } from "../store.js";
+import { videoDetail, channelMedian, keywordData, videoComments as commentsOf } from "../data.js";
 import * as vq from "../vidiq.js";
 import { vpd, outlierScore, seoScore, isShort, channelStats, relatedKeywords } from "../analisis.js";
 import * as dg from "../diagnostico.js";
 import { isDemoId } from "../demo.js";
-import { sectionHead, card, act, skeletonGrid, errorBox, gauge, outlierBadge, medBadge, kpi, aiCard, demoBadge, go, avatar, chLink, saveVideoButton, thumb, ICON, empty, paidBtn, costNote } from "../ui.js";
+import { sectionHead, card, act, skeletonGrid, errorBox, gauge, outlierBadge, medBadge, kpi, aiCard, demoBadge, go, avatar, chLink, saveVideoButton, thumb, ICON, empty, paidBtn, costNote, sourceTag } from "../ui.js";
 import { analyze, pattern as colorPattern, hiThumb, galleryHTML, winsHTML, scoreHTML } from "./miniaturas.js";
 import { buildPrompt } from "../gemini.js";
 
@@ -192,7 +192,12 @@ export async function render(root, r, ctx) {
   async function loadThumbScore(o = {}) { const x = await vq.scoreThumbnail({ videoId: v.id }, o); if (x) { D.thumbScore = x; paintThumb(); } return x; }
   async function loadSimilar(o = {}) { const x = await vq.similarThumbnails({ videoId: v.id }, o); if (x) { D.similar = x; paintThumb(); } return x; }
   async function loadWins(o = {}) { const x = await vq.titleThumbWins({ topic: D.kw, changeType: "thumbnail", lang }, o); if (x) { D.wins = x; paintThumb(); } return x; }
-  async function loadComments(o = {}) { const x = await vq.videoComments(v.id, o); if (x) { D.comments = x; paintComments(); } return x; }
+  // Comentarios: con YouTube salen gratis (1 unidad); si no, vidIQ (5 créditos).
+  async function loadComments(o = {}) {
+    const x = hasYouTube() ? await commentsOf(v.id) : await commentsOf(v.id, { ...o, vidiq: true });
+    if (x) { D.comments = x; paintComments(); }
+    return x;
+  }
 
   const guard = (fn, boxId) => async () => {
     try { await fn(); } catch (e) {
@@ -232,7 +237,7 @@ export async function render(root, r, ctx) {
   });
 
   const right = card({
-    span: 5, title: "Estadísticas",
+    span: 5, title: "Estadísticas", sub: sourceTag(d),
     menu: [{ label: "Copiar estadísticas", fn: () => copyText(`${v.title}\nVistas: ${fmtInt(v.views)}\nVistas/día: ${fmtInt(Math.round(vpd(v)))}\nLikes: ${fmtInt(v.likes)}\nComentarios: ${fmtInt(v.comments)}\nDuración: ${fmtDur(v.duration)}\nPublicado: ${fmtDate(v.published)}\n${ytUrl}`) }],
     body: `<div class="compare">
         <span class="compare-num ${vsMed >= 1 ? "pos" : "neg"}">${esc(fmtRatio(vsMed))}</span>
@@ -400,7 +405,9 @@ export async function render(root, r, ctx) {
     if (!el) return;
     if (!D.comments) {
       el.innerHTML = `<p class="muted">Lee hasta 100 comentarios del video y los ordena en preguntas, quejas y elogios (el análisis se hace en tu navegador).</p>
-        <div class="btn-row">${paidBtn("Leer comentarios", 5, guard(() => loadComments(), ids.com))}</div>`;
+        <div class="btn-row">${hasYouTube()
+          ? `<button type="button" class="btn btn-primary btn-sm" data-act="${act(guard(() => loadComments(), ids.com))}">Leer comentarios <span class="cost">(YouTube · gratis)</span></button>`
+          : paidBtn("Leer comentarios", 5, guard(() => loadComments(), ids.com))}</div>`;
       return;
     }
     const a = dg.analyzeComments(D.comments.comments);
@@ -447,7 +454,7 @@ export async function render(root, r, ctx) {
       { label: "Palabra clave (volumen y competencia)", cost: D.kwRes ? 0 : 5, run: () => (D.kwRes ? null : loadKw()) },
       { label: "Títulos de vidIQ y puntaje del título actual", cost: (D.titlesVq ? 0 : 5) + (D.curScore ? 0 : 5), run: () => (D.titlesVq && D.curScore ? null : loadVqTitles()) },
       { label: "Puntaje de la miniatura", cost: D.thumbScore ? 0 : 5, run: () => (D.thumbScore ? null : loadThumbScore()) },
-      { label: "Comentarios", cost: D.comments ? 0 : 5, run: () => (D.comments ? null : loadComments()) }
+      { label: "Comentarios", cost: D.comments || hasYouTube() ? 0 : 5, run: () => (D.comments ? null : loadComments()) }
     ];
   }
   function showFull() {
@@ -516,8 +523,10 @@ export async function render(root, r, ctx) {
   // Métricas de color de la miniatura actual (gratis, en el navegador).
   analyze(hiThumb(v) || v.thumb).then((m) => { if (!live()) return; D.curM = m; paintThumb(); });
   // Lo que ya esté en la caché de vidIQ aparece solo, sin gastar créditos.
-  if (!isDemo() && !demoVid) {
-    const pre = [loadKw, loadOut, loadVqTitles, loadThumbScore, loadSimilar, loadWins, loadComments];
+  // Con YouTube, los comentarios se cargan solos (1 unidad, gratis).
+  if (!demoVid && hasYouTube()) loadComments().catch(() => null);
+  if (!demoVid && hasVidiq()) {
+    const pre = [loadKw, loadOut, loadVqTitles, loadThumbScore, loadSimilar, loadWins].concat(hasYouTube() ? [] : [loadComments]);
     for (const fn of pre) { if (!live()) break; await fn({ cacheOnly: true }).catch(() => null); }
   }
 }

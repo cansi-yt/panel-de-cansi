@@ -1,9 +1,9 @@
 // Tendencias: lo más popular por país y categoría, y tendencias de tu nicho.
 import { esc, fmtCompact, fmtInt, median, toast } from "../util.js";
-import { state } from "../store.js";
+import { state, hasYouTube } from "../store.js";
 import { trending, categories, nicheTrends } from "../data.js";
 import { vph, vpd, isShort, outlierScore } from "../analisis.js";
-import { sectionHead, card, act, fchip, seg, skeleton, skeletonGrid, errorBox, videoCard, kpi, demoBadge, go, empty, aiCard } from "../ui.js";
+import { sectionHead, card, act, fchip, seg, skeleton, skeletonGrid, errorBox, videoCard, kpi, demoBadge, go, empty, aiCard, sourceTag } from "../ui.js";
 import { buildPrompt } from "../gemini.js";
 import { REGIONS, regionName } from "./ajustes.js";
 
@@ -11,6 +11,7 @@ const FORMATS = [["long", "Videos largos"], ["short", "Shorts"]];
 
 export async function render(root, r, ctx) {
   const p = { r: r.params.r || state.config.region, c: r.params.c || "0", f: r.params.f === "short" ? "short" : "long" };
+  const yt = hasYouTube();
   const nav = (patch) => go("#tendencias?" + new URLSearchParams({ ...p, ...patch }).toString());
 
   let cats = [];
@@ -49,7 +50,7 @@ export async function render(root, r, ctx) {
     }
   });
   const nicheCard = card({
-    span: 12, title: "Tendencias de tu nicho", sub: "Lo que más rápido crece esta semana sobre un tema. Usa 5 créditos de vidIQ (después queda en caché 1 h).",
+    span: 12, title: "Tendencias de tu nicho", sub: yt ? "Lo más visto de la última semana sobre un tema. YouTube · gratis (100 unidades del cupo diario; queda en caché 6 h)." : "Lo que más rápido crece esta semana sobre un tema. Usa 5 créditos de vidIQ (después queda en caché 1 h).",
     body: `<form class="inline-form" data-act-submit="${runNiche}"><input class="input" type="text" value="${esc(nicheQ)}" placeholder="Tu nicho o palabra clave, por ejemplo: recetas veganas" aria-label="Nicho o palabra clave" maxlength="120"><button class="btn btn-primary" type="submit"><span class="spinner" aria-hidden="true"></span>Ver tendencias del nicho</button></form>
       <div id="${nicheId}"></div>`
   });
@@ -79,8 +80,8 @@ export async function render(root, r, ctx) {
     </div>`
   });
   const grid = card({
-    span: 12, title: `En tendencia en ${esc(regionName(p.r))}`, sub: "Videos de canales de este país que más vistas sumaron en la última hora (vidIQ).",
-    menu: [{ label: "Actualizar (5 créditos)", fn: async () => { try { await trending(p.r, p.c, { fresh: true }, p.f); ctx.rerender(); } catch (e) { toast(e.message); } } }],
+    span: 12, title: `En tendencia en ${esc(regionName(p.r))}`, sub: (d.source === "youtube" ? "Lo más popular de YouTube en este país ahora. " : "Videos de canales de este país que más vistas sumaron en la última hora (vidIQ). ") + sourceTag(d),
+    menu: [{ label: d.source === "youtube" ? "Actualizar (YouTube · gratis)" : "Actualizar (5 créditos)", fn: async () => { try { await trending(p.r, p.c, { fresh: true }, p.f); ctx.rerender(); } catch (e) { toast(e.message); } } }],
     body: vids.length ? `<div class="vgrid">${vids.map((v, i) => videoCard(v, { rank: all.indexOf(v) + 1, metric: { label: "vistas/h", value: fmtCompact(Math.round(vph(v))) } })).join("")}</div>`
       : empty("Nada para mostrar", p.f === "short" ? "No hay Shorts en esta lista. Probá con «Todos»." : "No hay videos con este filtro.")
   });

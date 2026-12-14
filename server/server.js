@@ -1,6 +1,6 @@
 // Servidor local de YouTube Strategy Hub.
-// Sirve la página y hace de puente con el servidor MCP de vidIQ, guardando tu clave en .env
-// (nunca llega al navegador). Sin dependencias: solo Node 18 o más nuevo.
+// Sirve la página y hace de puente con el servidor MCP de vidIQ y con la YouTube Data API v3.
+// Las claves viven en .env y nunca llegan al navegador. Sin dependencias: solo Node 18 o más nuevo.
 //
 // Uso: node server/server.js   (o doble clic en iniciar.bat)
 
@@ -31,6 +31,7 @@ const API_KEY = (env.VIDIQ_API_KEY || "").trim();
 // Por defecto "Authorization: Bearer <clave>". Si vidIQ te indica otro encabezado, poné VIDIQ_AUTH_HEADER=Nombre-Del-Header en .env
 const AUTH_HEADER = (env.VIDIQ_AUTH_HEADER || "Authorization").trim();
 const OFFLINE = env.VIDIQ_OFFLINE === "1";
+const YT_KEY = (env.YT_API_KEY || "").trim(); // Clave de YouTube Data API v3 (opcional, gratis)
 
 /* ---------- Herramientas permitidas (solo lectura) ---------- */
 const H = 3600000;
@@ -243,6 +244,90 @@ async function callTool(name, args, fresh, cacheOnly) {
   return { ...v, cached: false, at: Date.now() };
 }
 
+/* ---------- YouTube Data API v3 (gratis, con cupo diario) ---------- */
+const YT_BASE = "https://www.googleapis.com/youtube/v3/";
+// Endpoints permitidos (todos de lectura) y cuánto dura su caché.
+const YT_TTL = { search: 6 * H, videos: 12 * H, channels: 12 * H, playlistItems: 6 * H, videoCategories: 7 * 24 * H, commentThreads: 12 * H };
+const YT_COST = { search: 100 }; // el resto cuesta 1 unidad
+const YT_LIMIT = 10000;
+const QUOTA_KEY = "__ytQuota";
+
+class YtErr extends Error {
+  constructor(msg, kind, status) { super(msg); this.kind = kind; this.status = status; }
+}
+// El cupo de YouTube se reinicia a la medianoche hora del Pacífico.
+const ptDay = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+function ytQuota() {
+  const day = ptDay();
+  let q = cache[QUOTA_KEY];
+  if (!q || !q.v || q.v.day !== day) {
+    q = cache[QUOTA_KEY] = { t: Date.now(), ttl: 400 * 24 * H, v: { day, used: 0 } };
+    persist();
+  }
+  return q.v;
+}
+function ytAddQuota(units) { const q = ytQuota(); q.used += units; persist(); return q; }
+
+function ytExplain(status, body) {
+  const err = (body && body.error) || {};
+  const reasons = [].concat((err.errors || []).map((e) => e.reason), (err.details || []).map((d) => d.reason)).filter(Boolean).join(" ");
+  const msg = String(err.message || "");
+  if (/keyInvalid|API_KEY_INVALID|badRequest.*key|API key not valid/i.test(reasons + " " + msg)) return new YtErr("Clave de YouTube inválida. Revisá YT_API_KEY en el archivo .env.", "key", 400);
+  if (/quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(reasons)) return new YtErr("Se terminó el cupo de hoy de YouTube. Se renueva a la medianoche hora del Pacífico.", "quota", 429);
+  if (/accessNotConfigured|SERVICE_DISABLED/i.test(reasons + " " + msg)) return new YtErr("La YouTube Data API v3 no está habilitada en el proyecto de Google Cloud de tu clave.", "api", 403);
+  if (/API_KEY_SERVICE_BLOCKED|forbidden/i.test(reasons)) return new YtErr("Tu clave de YouTube no tiene permiso para la YouTube Data API v3 (revisá las restricciones de la clave).", "api", 403);
+  if (/commentsDisabled/i.test(reasons)) return new YtErr("Este video tiene los comentarios desactivados.", "notfound", 404);
+  if (status === 404 || /notFound|videoNotFound|channelNotFound|playlistNotFound/i.test(reasons)) return new YtErr("YouTube no encontró eso (puede ser privado o estar borrado).", "notfound", 404);
+  return new YtErr(`YouTube devolvió el error ${status}${msg ? ": " + msg.slice(0, 160) : ""}`, "other", status >= 400 && status < 600 ? status : 502);
+}
+
+async function ytCall(endpoint, params, fresh, cacheOnly) {
+  if (!(endpoint in YT_TTL)) throw new YtErr("Ese endpoint de YouTube no está permitido en el panel.", "forbidden", 403);
+  if (!YT_KEY) throw new YtErr("Falta la clave de YouTube (YT_API_KEY) en el archivo .env.", "nokey", 400);
+  const clean = {};
+  for (const [k, v] of Object.entries(params || {})) {
+    if (k === "key" || v === undefined || v === null || v === "") continue;
+    clean[k] = Array.isArray(v) ? v.join(",") : String(v);
+  }
+  const ttl = endpoint === "videos" && clean.chart === "mostPopular" ? 1 * H : YT_TTL[endpoint];
+  const ckey = "yt:" + endpoint + ":" + stable(clean);
+  const hit = cache[ckey];
+  if (!fresh && hit && Date.now() < hit.t + hit.ttl) return { data: hit.v, cached: true, units: 0, quota: { used: ytQuota().used, limit: YT_LIMIT } };
+  if (cacheOnly) return { miss: true };
+  const qs = new URLSearchParams(clean).toString();
+  let res, body;
+  try {
+    res = await fetch(YT_BASE + endpoint + "?" + qs + "&key=" + encodeURIComponent(YT_KEY), { signal: AbortSignal.timeout(30000) });
+    body = await res.json().catch(() => null);
+  } catch (e) {
+    throw new YtErr("No se pudo conectar con YouTube. Revisá tu conexión a internet.", "network", 502);
+  }
+  const units = YT_COST[endpoint] || 1;
+  if (!res.ok) {
+    const err = ytExplain(res.status, body);
+    if (err.kind !== "key" && err.kind !== "quota" && err.kind !== "api") ytAddQuota(units); // YouTube cobra igual los pedidos fallidos
+    console.error(`[YouTube] ${endpoint} · ${err.message}`);
+    throw err;
+  }
+  const q = ytAddQuota(units);
+  console.log(`[YouTube] ${endpoint} ${qs.slice(0, 110)} · ${units} unidad${units === 1 ? "" : "es"} (hoy: ${q.used} de ${YT_LIMIT})`);
+  cache[ckey] = { t: Date.now(), ttl, v: body };
+  persist();
+  return { data: body, cached: false, units, quota: { used: q.used, limit: YT_LIMIT } };
+}
+
+// Estado de YouTube para /api/status: una llamada barata (1 unidad, queda en caché 7 días).
+async function ytStatus() {
+  const quota = { used: ytQuota().used, limit: YT_LIMIT };
+  if (!YT_KEY) return { ok: false, kind: "nokey", error: "No hay clave de YouTube (YT_API_KEY) en .env.", quota };
+  try {
+    await ytCall("videoCategories", { part: "snippet", regionCode: "AR" });
+    return { ok: true, error: "", quota: { used: ytQuota().used, limit: YT_LIMIT } };
+  } catch (e) {
+    return { ok: false, kind: e.kind || "other", error: e.message, quota };
+  }
+}
+
 /* ---------- HTTP ---------- */
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -274,13 +359,23 @@ const server = http.createServer(async (req, res) => {
     if (origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return send(res, 403, { error: "Origen no permitido", kind: "forbidden" });
     try {
       if (p === "/api/status" && req.method === "GET") {
-        if (!API_KEY) return send(res, 200, { ok: false, kind: "nokey", error: "Falta tu clave de vidIQ en el archivo .env." });
+        const yt = await ytStatus();
+        if (!API_KEY) return send(res, 200, { ok: false, kind: "nokey", error: "Falta tu clave de vidIQ en el archivo .env.", yt });
         let tools;
         try { tools = await listTools(); }
-        catch (e) { return send(res, 200, { ok: false, kind: e.kind || "other", error: e.message }); }
+        catch (e) { return send(res, 200, { ok: false, kind: e.kind || "other", error: e.message, yt }); }
         let balance = null;
         try { balance = (await callTool("vidiq_balance", {}, true)).data; } catch (e) { /* sin balance */ }
-        return send(res, 200, { ok: true, tools: tools.map((t) => t.name).filter((n) => n in ALLOWED), balance });
+        return send(res, 200, { ok: true, tools: tools.map((t) => t.name).filter((n) => n in ALLOWED), balance, yt });
+      }
+      const ym = p.match(/^\/api\/yt\/([A-Za-z]+)$/);
+      if (ym && req.method === "POST") {
+        const body = await readBody(req);
+        try {
+          return send(res, 200, await ytCall(ym[1], body.params || {}, !!body.fresh, !!body.cacheOnly));
+        } catch (e) {
+          return send(res, e.status && e.status >= 400 && e.status < 600 ? e.status : 502, { error: e.message, kind: e.kind || "other", source: "youtube" });
+        }
       }
       const sm = p.match(/^\/api\/tools\/schema\/([a-z_]+)$/);
       if (sm && req.method === "GET") {
@@ -303,7 +398,8 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, peek(pm[1], body.args || {}, body.data || null));
       }
       if (p === "/api/cache/clear" && req.method === "POST") {
-        cache = {}; persist();
+        const q = cache[QUOTA_KEY];
+        cache = q ? { [QUOTA_KEY]: q } : {}; persist();
         return send(res, 200, { ok: true });
       }
       return send(res, 404, { error: "No existe", kind: "notfound" });
@@ -354,7 +450,8 @@ if (process.argv.includes("--test")) {
   testConnection().then((code) => process.exit(code));
 } else server.listen(PORT, "127.0.0.1", () => {
   console.log(`\n  YouTube Strategy Hub en http://localhost:${PORT}`);
-  console.log(API_KEY ? "  Clave de vidIQ cargada desde .env ✓" : "  ⚠ Falta VIDIQ_API_KEY en .env: el panel va a mostrar datos de ejemplo.");
+  console.log(API_KEY ? "  Clave de vidIQ cargada desde .env ✓" : "  ⚠ Falta VIDIQ_API_KEY en .env: lo de vidIQ no va a funcionar.");
+  console.log(YT_KEY ? "  Clave de YouTube cargada ✓" : "  Sin clave de YouTube (opcional): agregá YT_API_KEY en .env para datos gratis.");
   console.log("  Para cortar: Ctrl+C\n");
 });
 server.on("error", (e) => {

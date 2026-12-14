@@ -1,6 +1,6 @@
 // Ajustes: conexión con vidIQ, créditos, preferencias, ficha, caché y copias de seguridad.
 import { esc, fmtInt, toast, $ } from "../util.js";
-import { state, save, quotaUsed, creditsLeft, conn, cacheClear, cacheSize, backupData, restoreData, resetAll } from "../store.js";
+import { state, save, quotaUsed, creditsLeft, conn, cacheClear, cacheSize, backupData, restoreData, resetAll, hasYouTube as hasYt } from "../store.js";
 import { sectionHead, card, act } from "../ui.js";
 import { status, balance } from "../vidiq.js";
 
@@ -36,10 +36,14 @@ export function restoreFromFile(file, after) {
 
 export const restoreInput = (after) => `<label class="btn btn-ghost file-btn">Restaurar copia<input type="file" accept="application/json,.json" class="sr-only" data-act-change="${act((el) => { restoreFromFile(el.files && el.files[0], after); el.value = ""; })}"></label>`;
 
+// [qué, unidades de YouTube (gratis, cupo de 10.000 por día), créditos de vidIQ]. "—" = no se puede con esa fuente.
 const COSTS = [
-  ["Buscar un tema (videos + palabras clave)", "10"], ["Tendencias del país", "5"], ["Tendencias de tu nicho", "5"],
-  ["Análisis de video", "10"], ["Canal", "10"], ["Competidores (por canal)", "5"], ["Agregar un competidor", "5"],
-  ["Miniaturas: galería o parecidas", "5"], ["Puntuar una miniatura", "5"], ["Ver créditos", "0"]
+  ["Buscar un tema (videos)", "102", "5"], ["Palabras clave (volumen y competencia)", "—", "5"],
+  ["Tendencias del país", "1", "5"], ["Tendencias de tu nicho", "102", "5"],
+  ["Análisis de video", "4", "10"], ["Comentarios de un video", "1", "5"], ["Canal (ficha + últimos 50)", "3", "10"],
+  ["Competidores", "1 + 2 por canal", "5 por canal"], ["Agregar un competidor", "1", "5"],
+  ["Outliers de vidIQ, parecidas, cambios que funcionaron", "—", "5"], ["Puntaje de miniatura o título", "—", "5"],
+  ["Títulos de vidIQ", "—", "5 a 10"], ["Verificar la clave de YouTube", "1 (cada 7 días)", "—"]
 ];
 
 export async function render(root, r, ctx) {
@@ -49,9 +53,9 @@ export async function render(root, r, ctx) {
   const recheck = act(async (btn) => {
     btn.classList.add("is-loading"); btn.disabled = true;
     const st = await status();
-    Object.assign(conn, { ok: !!st.ok, kind: st.kind || "", error: st.error || "", balance: st.balance || null, tools: st.tools || [] });
+    Object.assign(conn, { ok: !!st.ok, kind: st.kind || "", error: st.error || "", balance: st.balance || null, tools: st.tools || [], yt: st.yt || { ok: false, kind: st.kind || "noserver", error: "", quota: { used: 0, limit: 10000 } } });
     btn.classList.remove("is-loading"); btn.disabled = false;
-    toast(conn.ok ? "Conectado a vidIQ." : "Sigue sin conexión: " + (conn.error || "abrí el panel con iniciar.bat."));
+    toast([conn.ok ? "vidIQ conectado" : "vidIQ sin conexión", conn.yt.ok ? "YouTube conectado" : "YouTube sin conexión"].join(" · ") + ".");
     ctx.rerender();
   });
   const refreshBal = act(async (btn) => {
@@ -89,7 +93,7 @@ export async function render(root, r, ctx) {
       ? `<p class="conn bad"><b>● Sin conexión.</b> Estás abriendo la página sin el servidor del panel (por ejemplo desde GitHub Pages o con doble clic), así que solo se ven datos de ejemplo.</p>`
       : `<p class="conn bad"><b>● Sin conexión.</b> ${esc(conn.error || "El servidor del panel no pudo hablar con vidIQ.")}</p>`;
   const keys = card({
-    title: "Conexión con vidIQ", span: 7,
+    title: "Conexión con vidIQ", span: 6,
     sub: "Los datos salen de tu cuenta de vidIQ. Tu clave vive solo en el archivo .env de la carpeta del panel, nunca en el navegador ni en GitHub.",
     body: `${stateTxt}
       <ol class="steps">
@@ -102,8 +106,40 @@ export async function render(root, r, ctx) {
       <small class="hint">Para cambiar la clave, editá el archivo <code>.env</code> (o borralo y abrí iniciar.bat de nuevo) y reiniciá el panel.</small>`
   });
 
+  // YouTube Data API v3: gratis, con un cupo de 10.000 unidades por día.
+  const y = conn.yt || {};
+  const yq = y.quota || { used: 0, limit: 10000 };
+  const yp = Math.min(100, (yq.used / (yq.limit || 10000)) * 100);
+  const ytTxt = y.ok
+    ? `<p class="conn ok"><b>● Conectada.</b> Lo básico (canales, videos, búsquedas, tendencias y comentarios) sale gratis de YouTube.</p>
+       <div class="quota"><div class="kpi-value num">${esc(fmtInt(yq.used))} <span class="muted" style="font-size:15px">de ${esc(fmtInt(yq.limit))} unidades usadas hoy</span></div>
+       <div class="quota-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${yq.limit}" aria-valuenow="${yq.used}" aria-label="Cupo de YouTube usado hoy"><i class="${yp > 80 ? "warn" : ""}" style="width:${Math.max(yq.used ? 1 : 0, yp).toFixed(1)}%"></i></div>
+       <small class="hint">El cupo se renueva a la medianoche hora del Pacífico (las 4 o 5 de la mañana en Argentina). Lo que ya consultaste sale de la caché y no gasta.</small></div>`
+    : `<p class="conn bad"><b>● Sin conexión.</b> ${esc(conn.kind === "noserver" ? "Abrí el panel con iniciar.bat para usar YouTube." : y.error || "No hay clave de YouTube.")}</p>
+       <p class="muted">Es opcional, pero con ella casi todo sale gratis y tus créditos de vidIQ quedan para lo exclusivo.</p>
+       <ol class="steps">
+         <li>Entrá a <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud</a> y habilitá la <b>YouTube Data API v3</b> en un proyecto.</li>
+         <li>Andá a <b>APIs y servicios → Credenciales → Crear credenciales → Clave de API</b>.</li>
+         <li>En la clave, elegí <b>Restringir clave → YouTube Data API v3</b> y guardá.</li>
+         <li>Abrí el archivo <code>.env</code> de la carpeta del panel con el Bloc de notas y agregá una línea <code>YT_API_KEY=tu_clave</code> (sin espacios ni comillas).</li>
+         <li>Cerrá la ventana negra y volvé a abrir <b>iniciar.bat</b>.</li>
+       </ol>`;
+  const ytCard = card({
+    title: "Conexión con YouTube", span: 6,
+    sub: "YouTube Data API v3: gratis, con un cupo de 10.000 unidades por día. La clave vive solo en .env.",
+    body: ytTxt + `<div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-act="${recheck}"><span class="spinner" aria-hidden="true"></span>Volver a probar</button></div>`
+  });
+
+  const costs = card({
+    title: "Qué gasta cada cosa", span: 6,
+    sub: hasYt() ? "Con YouTube conectado, el panel usa la columna de YouTube siempre que puede." : "Sin YouTube, todo sale de vidIQ.",
+    body: `<div class="table-wrap"><table class="t t-mini cost-table"><thead><tr><th scope="col">Acción</th><th scope="col" class="n">YouTube<br><small>unidades</small></th><th scope="col" class="n">vidIQ<br><small>créditos</small></th></tr></thead><tbody>
+      ${COSTS.map(([a, yu, vc]) => `<tr><th scope="row">${esc(a)}</th><td class="n">${esc(yu)}</td><td class="n">${esc(vc)}</td></tr>`).join("")}
+    </tbody></table></div><small class="hint">YouTube: 10.000 unidades gratis por día. vidIQ: según tu plan. Repetir una consulta en caché no gasta nada.</small>`
+  });
+
   const quota = card({
-    title: "Créditos de vidIQ", span: 5, id: "quotaCard",
+    title: "Créditos de vidIQ", span: 6, id: "quotaCard",
     sub: "Cada consulta nueva gasta créditos de tu plan. Lo que ya consultaste queda en caché y no vuelve a gastar.",
     body: `<div id="quotaBody"></div>`
   });
@@ -142,8 +178,8 @@ export async function render(root, r, ctx) {
     body: `<div class="btn-row"><button type="button" class="btn btn-ghost btn-danger" data-act="${wipe}">Borrar todos los datos</button></div>`
   });
 
-  root.innerHTML = sectionHead("Ajustes", "Conexión con vidIQ, créditos, preferencias y copias de seguridad.") +
-    `<div class="grid">${keys}${quota}${prefs}${ficha}${backup}${danger}</div>`;
+  root.innerHTML = sectionHead("Ajustes", "Conexiones con vidIQ y YouTube, créditos, preferencias y copias de seguridad.") +
+    `<div class="grid">${keys}${ytCard}${quota}${costs}${prefs}${ficha}${backup}${danger}</div>`;
 
   function renderQuota() {
     const u = quotaUsed();
@@ -158,7 +194,6 @@ export async function render(root, r, ctx) {
         ${left != null && max ? `<div class="quota-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${left}" aria-label="Créditos disponibles"><i class="${p < 20 ? "warn" : ""}" style="width:${p.toFixed(1)}%"></i></div>` : ""}
         <small class="hint">${esc(fmtInt(u))} usados hoy desde este panel.${bal.renewableResetsAt ? " Se renuevan el " + esc(new Date(bal.renewableResetsAt).toLocaleDateString("es-AR", { day: "numeric", month: "long" })) + "." : ""}</small>
       </div>
-      <ul class="cost-list">${COSTS.map(([a, b]) => `<li><span>${esc(a)}</span><b>${esc(b)}</b></li>`).join("")}</ul>
       <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-act="${refreshBal}"${conn.ok ? "" : " disabled"}><span class="spinner" aria-hidden="true"></span>Actualizar créditos</button>
       <button type="button" class="btn btn-ghost btn-sm" data-act="${clearC}">Vaciar caché del navegador (${cacheSize()})</button></div>
       <small class="hint">El servidor guarda búsquedas, canales y videos 12 a 24 h, y tendencias 1 h: repetir una consulta no gasta créditos.</small>`;

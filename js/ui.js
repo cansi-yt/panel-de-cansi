@@ -1,6 +1,6 @@
 // Componentes de interfaz reutilizables. Todo devuelve HTML (strings) ya escapado.
 import { esc, fmtCompact, fmtInt, fmtDur, fmtRatio, ago, isNum, copyText, toast } from "./util.js";
-import { isSaved, toggleSaved, aiGet, aiSet, isDemo, creditsLeft } from "./store.js";
+import { isSaved, toggleSaved, aiGet, aiSet, isDemo, creditsLeft, hasVidiq } from "./store.js";
 import { askGemini, freePrompt, hasGemini } from "./gemini.js";
 import { outlierTier, isShort } from "./analisis.js";
 
@@ -355,17 +355,29 @@ function aiResult(r) {
 // Muestra el costo, avisa si no alcanzan los créditos y deshabilita mientras carga.
 export function paidBtn(label, cost, fn, { cls = "btn-primary btn-sm" } = {}) {
   const id = act(async (btn) => {
-    if (isDemo()) { toast("Esto usa vidIQ: abrí el panel con iniciar.bat para usarlo."); return; }
+    if (!hasVidiq()) { toast(isDemo() ? "Esto usa vidIQ: abrí el panel con iniciar.bat para usarlo." : "Esto usa vidIQ y no está conectado. Mirá Ajustes → Conexión con vidIQ."); return; }
     const left = creditsLeft();
     if (cost > 0 && left != null && left < cost) { toast(`No te alcanzan los créditos: necesitás ${cost} y te quedan ${left}.`); return; }
     btn.disabled = true; btn.classList.add("is-loading");
     try { await fn(btn); } finally { btn.disabled = false; btn.classList.remove("is-loading"); }
   });
-  return `<button type="button" class="btn ${cls}" data-act="${id}"${isDemo() ? ' title="Necesita conexión con vidIQ"' : ""}><span class="spinner" aria-hidden="true"></span>${esc(label)} <span class="cost">(${cost ? "≈" + cost + " créditos" : "gratis"})</span></button>`;
+  return `<button type="button" class="btn ${cls}" data-act="${id}"${hasVidiq() ? "" : ' title="Necesita conexión con vidIQ"'}><span class="spinner" aria-hidden="true"></span>${esc(label)} <span class="cost">(${cost ? "≈" + cost + " créditos" : "gratis"})</span></button>`;
 }
+// Indicador chico de dónde salen los datos de una tarjeta: "YouTube · gratis", "vidIQ · 5 créditos" o "desde caché".
+export function sourceTag(d) {
+  if (!d || !d.source || d.source === "demo") return "";
+  if (d.source === "youtube") {
+    const t = d.cached ? "YouTube · gratis · desde caché" : `YouTube · gratis${isNum(d.units) && d.units ? ` · ${d.units} unidad${d.units === 1 ? "" : "es"}` : ""}`;
+    return `<span class="src src-yt" title="YouTube Data API v3: no gasta créditos de vidIQ">${esc(t)}</span>`;
+  }
+  const t = d.cached ? "vidIQ · desde caché" : `vidIQ · ${isNum(d.credits) ? "≈" + d.credits : "≈5"} créditos`;
+  return `<span class="src src-vq">${esc(t)}</span>`;
+}
+
 // Nota de costo debajo de un resultado de vidIQ.
 export function costNote(r) {
   if (!r) return "";
+  if (r.source === "youtube") return `<p class="cost-note">${r.cached ? "YouTube · desde caché (0 unidades)" : `YouTube · gratis (${isNum(r.units) ? r.units : 1} unidad${r.units === 1 ? "" : "es"} del cupo diario)`}</p>`;
   return `<p class="cost-note">${r.cached ? "Desde caché (0 créditos)" : `Usó ${isNum(r.credits) ? r.credits : "≈5"} créditos de vidIQ`}</p>`;
 }
 

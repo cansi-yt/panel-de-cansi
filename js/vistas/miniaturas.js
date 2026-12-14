@@ -5,7 +5,7 @@ import { state, isDemo } from "../store.js";
 import { searchTopic, competitorsData, trending } from "../data.js";
 import * as vq from "../vidiq.js";
 import { outlierScore, isShort } from "../analisis.js";
-import { sectionHead, card, act, seg, skeleton, errorBox, empty, outlierBadge, demoBadge, saveVideoButton, kpi, go } from "../ui.js";
+import { sectionHead, card, act, seg, skeleton, errorBox, empty, outlierBadge, demoBadge, saveVideoButton, kpi, go, sourceTag } from "../ui.js";
 
 /* ---------- Estado de la pantalla (se mantiene mientras la pestaña esté abierta) ---------- */
 const S = {
@@ -114,17 +114,17 @@ export function pattern(items) {
 async function loadGallery(tab, q, days) {
   if (tab === "outliers") {
     const d = await searchTopic({ q, d: String(days), o: "relevance", r: state.config.region, l: state.config.lang, dur: "long" });
-    S.source = `Outliers de «${q}»`;
+    S.source = (d.source === "youtube" ? `Resultados de «${q}» (outlier = vistas ÷ subs)` : `Outliers de «${q}»`); S.src = d;
     return d.videos.map((v) => ({ v, score: outlierScore(v, d.channels[v.channelId]) }));
   }
   if (tab === "tendencias") {
     const d = await trending(state.config.region, "0", {}, "long");
-    S.source = "Tendencias de hoy";
+    S.source = "Tendencias de hoy"; S.src = d;
     return d.videos.map((v) => ({ v, score: outlierScore(v, d.channels && d.channels[v.channelId]) }));
   }
   if (tab === "competencia") {
     const d = await competitorsData();
-    S.source = "Últimos videos de tu competencia";
+    S.source = "Últimos videos de tu competencia"; S.src = d;
     const out = [];
     d.list.forEach((x) => {
       const med = median(x.videos.map((v) => v.views)) || 0;
@@ -132,7 +132,7 @@ async function loadGallery(tab, q, days) {
     });
     return out.sort((a, b) => (b.score || 0) - (a.score || 0));
   }
-  S.source = "Tus videos guardados";
+  S.source = "Tus videos guardados"; S.src = null;
   return state.saved.videos.map((v) => ({ v: { ...v, thumb: v.thumb || vq.thumbFor(v.id) }, score: null }));
 }
 
@@ -477,7 +477,7 @@ export async function render(root, r, ctx) {
   }
   if (!ctx.alive()) return;
   S.gallery = S.gallery.filter((x) => !isShort(x.v));
-  document.getElementById("galBody").innerHTML = `<p class="hint">${esc(S.source)} · ${S.gallery.length} miniaturas</p>` + galleryHTML(S.gallery);
+  document.getElementById("galBody").innerHTML = `<p class="hint">${esc(S.source)} · ${S.gallery.length} miniaturas ${sourceTag(S.src)}</p>` + galleryHTML(S.gallery);
   paintSim();
 
   const items = await Promise.all(S.gallery.slice(0, 40).map(async (x) => ({ ...x, m: await analyze(hiThumb(x.v)) })));

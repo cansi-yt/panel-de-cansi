@@ -1,10 +1,10 @@
 // Buscar tema: resultados, puntaje del tema, palabras relacionadas e IA.
 import { esc, fmtCompact, fmtInt, fmtDur, fmtDate, fmtPct, fmtRatio, median, isNum, normalize, copyText, toast } from "../util.js";
 import { state, save, addRecent, isSaved, toggleSaved } from "../store.js";
-import { searchTopic, keywordData } from "../data.js";
-import { isDemo } from "../store.js";
+import { searchTopic, keywordData, vidiqOutliers } from "../data.js";
+import { isDemo, hasVidiq, hasYouTube } from "../store.js";
 import { topicScore, relatedKeywords, vpd, outlierScore } from "../analisis.js";
-import { sectionHead, card, act, fchip, seg, skeleton, skeletonGrid, errorBox, gauge, videoCard, outlierBadge, thumb, chLink, kpi, aiCard, demoBadge, go, empty, saveVideoButton } from "../ui.js";
+import { sectionHead, card, act, fchip, seg, skeleton, skeletonGrid, errorBox, gauge, videoCard, outlierBadge, thumb, chLink, kpi, aiCard, demoBadge, go, empty, saveVideoButton, paidBtn, costNote, sourceTag } from "../ui.js";
 import { buildPrompt } from "../gemini.js";
 import { REGIONS, LANGS } from "./ajustes.js";
 
@@ -54,7 +54,7 @@ function intro(root) {
         <form class="ai-bar" data-act-submit="${go2}" role="search" style="background:rgba(0,0,0,.35);border-color:rgba(255,255,255,.3)">
           <span aria-hidden="true">🔎</span><input type="search" placeholder="Un tema o palabra clave, por ejemplo: armar una pc gamer" aria-label="Tema a buscar" maxlength="120">
           <button type="submit" class="btn btn-light btn-sm">Buscar</button></form>
-        <p class="muted">Cada búsqueda nueva usa unos 10 créditos de vidIQ (videos + palabras clave). Si la repetís dentro de las 12 h siguientes, sale de la caché y no gasta.</p>`
+        <p class="muted">${hasYouTube() ? "Las búsquedas salen gratis de YouTube (100 unidades del cupo diario de 10.000; se repiten desde la caché por 6 h). Palabras clave y outliers de vidIQ quedan en botones aparte." : "Cada búsqueda nueva usa unos 10 créditos de vidIQ (videos + palabras clave). Si la repetís dentro de las 12 h siguientes, sale de la caché y no gasta."}</p>`
     })}
     ${card({ span: 6, title: "Búsquedas recientes", body: recent.length ? chipList(recent) : '<p class="muted">Todavía no buscaste nada.</p>' })}
     ${card({ span: 6, title: "Temas guardados", body: topics.length ? chipList(topics) : '<p class="muted">Guardá un tema con la estrella para tenerlo a mano.</p>' })}
@@ -141,15 +141,15 @@ export async function render(root, r, ctx) {
   const resultsId = "results-" + Date.now();
   const view = state.search.view || "cards";
   const resCard = card({
-    title: `Resultados <span class="muted" style="font-weight:400">(${videos.length})</span>`, span: 12,
+    title: `Resultados <span class="muted" style="font-weight:400">(${videos.length})</span> ${sourceTag(data)}`, span: 12,
     head: `<div class="btn-row">${seg("Vista", [["cards", "Tarjetas"], ["table", "Tabla"]], view, (v) => { state.search.view = v; save(); paint(); })}
       ${fchip("Ordenar por", Object.keys(SORTS).map((k) => [k, "Ordenar: " + SORTS[k].label]), sortKey, (v) => { sortKey = v; sortDir = v === "title" || v === "channel" ? 1 : -1; paint(); })}</div>`,
     menu: [
       { label: "Copiar títulos", fn: () => copyText(videos.map((v) => v.title).join("\n")) },
       { label: "Copiar como CSV", fn: () => copyText(toCSV(rows)) },
-      { label: "Actualizar (5–10 créditos de vidIQ)", fn: async () => { try { await searchTopic(p, { fresh: true }); ctx.rerender(); } catch (e) { toast(e.message); } } }
+      { label: data.source === "youtube" ? "Actualizar (YouTube · 102 unidades)" : "Actualizar (5–10 créditos de vidIQ)", fn: async () => { try { await searchTopic(p, { fresh: true }); ctx.rerender(); } catch (e) { toast(e.message); } } }
     ],
-    body: `<div id="${resultsId}"></div><div class="legend"><span><span class="badge badge-hot">≥3×</span> Outlier fuerte</span><span><span class="badge badge-good">≥1×</span> Supera sus subs</span><span><span class="badge badge-low">&lt;1×</span> Por debajo</span><span>Outlier = vistas del video contra el promedio de su canal (vidIQ)</span></div>`
+    body: `<div id="${resultsId}"></div><div class="legend"><span><span class="badge badge-hot">≥3×</span> Outlier fuerte</span><span><span class="badge badge-good">≥1×</span> Supera sus subs</span><span><span class="badge badge-low">&lt;1×</span> Por debajo</span><span>${data.source === "youtube" ? "Outlier = vistas del video ÷ suscriptores del canal" : "Outlier = vistas del video contra el promedio de su canal (vidIQ)"}</span></div>`
   });
 
   const aiCtx = () => ({
@@ -166,13 +166,21 @@ export async function render(root, r, ctx) {
   });
 
   const kwId = "kw-" + Date.now();
-  const kwCard = isDemo() ? "" : card({
+  const kwCard = !hasVidiq() ? "" : card({
     title: "Palabras clave en vidIQ", span: 12, id: kwId,
     sub: "Volumen de búsqueda, competencia y puntaje general de vidIQ (0–100). Más volumen y menos competencia = mejor.",
     body: `<div class="kw-body">${skeleton("card")}</div>`
   });
-  root.innerHTML = head + `<div class="grid">${kwCard}${scoreCard}${relatedCard}${resCard}${ai}</div>`;
+  // Con YouTube como base, los outliers de vidIQ (vistas contra el promedio del canal) quedan como opcionales.
+  const vqId = "vqo-" + Date.now();
+  const vqCard = data.source === "youtube" && hasVidiq() ? card({
+    title: "Outliers de vidIQ", span: 12, id: vqId,
+    sub: "Videos del tema que más superan el promedio de su propio canal, según vidIQ.",
+    body: `<div class="vqo-body"></div>`
+  }) : "";
+  root.innerHTML = head + `<div class="grid">${kwCard}${scoreCard}${relatedCard}${resCard}${vqCard}${ai}</div>`;
   if (kwCard) loadKeywords(kwId, p);
+  if (vqCard) loadVqOutliers(vqId, p);
 
   function paint() {
     const el = document.getElementById(resultsId);
@@ -210,11 +218,34 @@ function kwTone(x, inverse) {
   return good ? "kw-good" : bad ? "kw-bad" : "kw-mid";
 }
 
-async function loadKeywords(cardId, p) {
+async function loadVqOutliers(cardId, p, load = false) {
+  const box = document.querySelector("#" + cardId + " .vqo-body");
+  if (!box) return;
+  try {
+    const d = await vidiqOutliers({ ...p, dur: p.dur === "short" ? "short" : "any" }, load ? {} : { cacheOnly: true });
+    if (!document.getElementById(cardId)) return;
+    if (!d) {
+      box.innerHTML = `<div class="btn-row">${paidBtn("Ver outliers de vidIQ", 5, () => loadVqOutliers(cardId, p, true))}</div>`;
+      return;
+    }
+    const vids = d.videos.slice().sort((a, b) => (b.breakout || 0) - (a.breakout || 0)).slice(0, 16);
+    box.innerHTML = (vids.length ? `<div class="vgrid">${vids.map((v) => videoCard(v, { ch: d.channels[v.channelId], outlier: outlierScore(v, d.channels[v.channelId]), metric: { label: "vistas/día", value: fmtCompact(Math.round(vpd(v))) }, hot: v.breakout >= 3 })).join("")}</div>` : '<p class="muted">vidIQ no encontró outliers para este tema.</p>') + costNote(d);
+  } catch (e) {
+    if (document.getElementById(cardId)) box.innerHTML = errorBox(e);
+  }
+}
+
+async function loadKeywords(cardId, p, load = false) {
   const box = document.querySelector("#" + cardId + " .kw-body");
   if (!box) return;
   try {
-    const d = await keywordData(p.q, p.r);
+    // Con YouTube conectado, vidIQ va detrás de un botón (salvo que ya esté en caché).
+    const d = await keywordData(p.q, p.r, hasYouTube() && !load ? { cacheOnly: true } : {});
+    if (!document.getElementById(cardId)) return;
+    if (!d) {
+      box.innerHTML = `<div class="btn-row">${paidBtn("Ver palabras clave en vidIQ", 5, () => loadKeywords(cardId, p, true))}</div>`;
+      return;
+    }
     if (!document.getElementById(cardId)) return;
     const t = (d && d.tables) || {};
     const findSec = (re) => Object.keys(t).find((k) => re.test(k));
@@ -232,7 +263,7 @@ async function loadKeywords(cardId, p) {
       ${rows.map((r) => { const k = kwVal(r, "keyword"); const ov = kwNum(kwVal(r, "overall")), vo = kwNum(kwVal(r, "volume")), co = kwNum(kwVal(r, "competition"));
         return `<tr><td><a href="${esc(searchHash(k, p))}">${esc(k)}</a></td><td class="n"><span class="kw ${kwTone(ov)}">${esc(ov == null ? "—" : ov)}</span></td><td class="n"><span class="kw ${kwTone(vo)}">${esc(vo == null ? "—" : vo)}</span></td><td class="n"><span class="kw ${kwTone(co, true)}">${esc(co == null ? "—" : co)}</span></td><td class="n">${esc(fmtCompact(kwNum(kwVal(r, "estimatedMonthlySearch"))))}</td><td><small class="muted">${esc(kwVal(r, "topMarkets (top 3)", "topMarkets") || "—")}</small></td></tr>`; }).join("")}
     </tbody></table></div>` : "";
-    box.innerHTML = kpis + table + (d.notes && d.notes.length ? `<small class="hint">Los valores vacíos son desconocidos, no cero.</small>` : "");
+    box.innerHTML = kpis + table + (d.notes && d.notes.length ? `<small class="hint">Los valores vacíos son desconocidos, no cero.</small>` : "") + costNote(d);
   } catch (e) {
     if (document.getElementById(cardId)) box.innerHTML = errorBox(e);
   }
