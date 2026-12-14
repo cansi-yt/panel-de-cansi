@@ -17,7 +17,7 @@ const CACHE_FILE = path.join(__dirname, "cache.json");
 function loadEnv() {
   const out = {};
   try {
-    for (const line of fs.readFileSync(ENV_FILE, "utf8").split(/\r?\n/)) {
+    for (const line of fs.readFileSync(ENV_FILE, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/)) {
       const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
       if (m) out[m[1]] = m[2].replace(/^["']|["']$/g, "").trim();
     }
@@ -318,7 +318,35 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, "127.0.0.1", () => {
+/* ---------- Diagnóstico: node server/server.js --test ---------- */
+// Hace solo el "initialize" contra vidIQ y muestra la respuesta, sin mostrar nunca la clave.
+async function testConnection() {
+  const hide = (t) => (API_KEY ? String(t).split(API_KEY).join("<clave>") : String(t));
+  console.log("\n  Prueba de conexión con vidIQ");
+  console.log("  URL: " + MCP_URL);
+  console.log(`  Clave: ${API_KEY ? API_KEY.length + " caracteres, empieza con \"" + API_KEY.slice(0, 4) + "\"" : "FALTA (no hay VIDIQ_API_KEY en .env)"}`);
+  console.log(`  Encabezado: ${AUTH_HEADER}: ${AUTH_HEADER.toLowerCase() === "authorization" ? "Bearer <clave>" : "<clave>"}`);
+  if (!API_KEY) return 1;
+  try {
+    const res = await fetch(MCP_URL, {
+      method: "POST", headers: headers(), signal: AbortSignal.timeout(30000),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion, capabilities: {}, clientInfo: { name: "panel-de-cansi", version: "3.0.0" } } })
+    });
+    const body = await res.text().catch(() => "");
+    console.log("\n  Código HTTP: " + res.status + " " + res.statusText);
+    console.log("  WWW-Authenticate: " + hide(res.headers.get("www-authenticate") || "(no vino)"));
+    console.log("  Content-Type: " + (res.headers.get("content-type") || "(no vino)"));
+    console.log("  Cuerpo (primeros 300 caracteres):\n  " + hide(body.slice(0, 300)).replace(/\n/g, "\n  "));
+    console.log(res.ok ? "\n  ✓ vidIQ aceptó la conexión.\n" : "\n  ✗ vidIQ no aceptó la conexión.\n");
+    return res.ok ? 0 : 1;
+  } catch (e) {
+    console.log("\n  No se pudo conectar: " + hide(e.message) + "\n");
+    return 1;
+  }
+}
+if (process.argv.includes("--test")) {
+  testConnection().then((code) => process.exit(code));
+} else server.listen(PORT, "127.0.0.1", () => {
   console.log(`\n  Panel de Cansi en http://localhost:${PORT}`);
   console.log(API_KEY ? "  Clave de vidIQ cargada desde .env ✓" : "  ⚠ Falta VIDIQ_API_KEY en .env: el panel va a mostrar datos de ejemplo.");
   console.log("  Para cortar: Ctrl+C\n");
